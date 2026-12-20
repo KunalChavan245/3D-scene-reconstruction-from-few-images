@@ -2,8 +2,9 @@
 
     python scripts/run_sweep.py --dataset llff --views 3 --seeds 0 1 2
 
-Finished runs (those with a results.json) are skipped, so the sweep can be
-interrupted and resumed, which matters on Kaggle/Colab session limits.
+Finished runs (those with a results.json) are skipped, and an unfinished run
+continues from its checkpoint.pt, so the sweep can be interrupted and resumed,
+which matters on Kaggle/Colab session limits. Keep --work-root on persistent storage.
 """
 
 import argparse

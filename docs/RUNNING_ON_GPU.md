@@ -70,7 +70,33 @@ Train with **all** views first. If this number is far from published 3DGS result
 
 `estimate_vggt.py` prints, for each scene, how far the honest poses are from full-view COLMAP (rotation error in degrees, camera-centre error relative to the camera spread). Keep that output.
 
-The sweep skips runs that already have a `results.json`, so after a session timeout just run the same command again. To keep outputs across Kaggle sessions, pass `--work-root /kaggle/working/run1` to every script and save the notebook version.
+If the session drops, rerun the same command. See [Resuming after a lost session](#resuming-after-a-lost-session).
+
+## Resuming after a lost session
+
+Training resumes at two levels, so a dropped GPU costs at most a few minutes of work:
+
+- **Between runs.** `run_sweep.py` skips every run that already has a `results.json`.
+- **Inside a run.** Every 1000 steps (`--ckpt-every N`, `0` turns it off), and once more after the last step, the run writes `outputs/<dataset>/<scene>/<run>/checkpoint.pt`. It holds the Gaussians, the Adam states, the densification statistics, the refined training poses (with `--optimize-train-poses`), the step count and the random-number-generator states. Rerunning the **same command** finds it, prints `resuming from ... at step N/M`, and continues. On the CPU reference path the resumed run ends bit-for-bit where an uninterrupted run ends (`tests/test_checkpoint.py`); on the GPU, gsplat's CUDA kernels are not bitwise deterministic, so expect tiny differences, as between any two GPU runs.
+
+If the session dies during evaluation, the rerun skips training and only evaluates again. Once `results.json` and `gaussians.pt` are written, the checkpoint is deleted to save disk (`--keep-checkpoint` keeps it).
+
+A checkpoint records the training settings it was made with. If you rerun with a different training flag (for example another `--lambda-depth`), the run stops with an error that lists the differences instead of silently mixing two configurations. Use a new `--tag`, delete the checkpoint, or pass `--no-resume` to start that run from scratch. Evaluation-only flags (`--pose-refine-steps`, `--with-lpips`, `--save-renders`, `--test-pose-refine`) can change freely.
+
+**Make sure the files survive the session.** Checkpoints live under `--work-root`, so pass the same `--work-root` to every script and put it somewhere that outlives the machine:
+
+- **Colab:** mount Google Drive and use it as the work root.
+  ```python
+  from google.colab import drive; drive.mount("/content/drive")
+  ```
+  then add `--work-root /content/drive/MyDrive/fewview3d` to every command.
+- **Kaggle:** files in `/kaggle/working` of an interactive session are lost when it ends unless you keep them. Either turn on *Persistence: Files* in the notebook's settings panel (if your account has it), or run the notebook with *Save Version → Save & Run All (Commit)*, which runs in the background and keeps `/kaggle/working` as the version's output. To continue in a new session, add that output as an input and copy it back before rerunning, because inputs are read-only:
+  ```bash
+  !cp -r /kaggle/input/<your-notebook-output>/run1 /kaggle/working/run1
+  !python scripts/run_sweep.py --work-root /kaggle/working/run1 ...   # same flags as before
+  ```
+
+A checkpoint takes roughly 3 x 236 bytes per Gaussian at SH degree 3 (parameters plus two Adam moments), so about 0.7 GB at a million Gaussians. Only one is kept per run, written atomically, so a crash mid-write leaves the previous one intact.
 
 ## 6. Ablations (one scene first)
 

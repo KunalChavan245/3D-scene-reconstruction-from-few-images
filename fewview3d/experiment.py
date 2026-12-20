@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -96,6 +97,10 @@ class ExperimentConfig:
     # runtime
     backend: str = "auto"  # auto | gsplat | torch
     device: str = "auto"
+    # mid-run checkpointing (only when the run has an out_dir)
+    ckpt_every: int = 1000  # save a resumable checkpoint every N steps; 0 turns it off
+    resume: bool = True  # continue from out_dir/checkpoint.pt if it exists
+    keep_checkpoint: bool = False  # keep checkpoint.pt after results.json is written
 
     def run_name(self) -> str:
         return f"pose-{self.pose_source}_prior-{self.depth_prior}_{self.n_views}v_seed{self.seed}"
@@ -239,10 +244,80 @@ def build_protocol(scene: SceneData, split: dict, cfg: ExperimentConfig, prior_d
 
 
 # --------------------------------------------------------------------------- #
+# Mid-run checkpoints
+# --------------------------------------------------------------------------- #
+CHECKPOINT_NAME = "checkpoint.pt"
+CHECKPOINT_VERSION = 1
+
+# Fields that do not change what training computes, so a checkpoint stays valid if they differ.
+_RESUME_IGNORED = {
+    "ckpt_every", "resume", "keep_checkpoint", "device", "backend",
+    "test_pose_refine", "pose_refine_steps", "pose_refine_lr", "with_lpips", "save_renders",
+}
+
+
+def _training_fields(cfg: ExperimentConfig) -> dict:
+    return {k: v for k, v in asdict(cfg).items() if k not in _RESUME_IGNORED}
+
+
+def _to_cpu(x):
+    if isinstance(x, torch.Tensor):
+        return x.detach().cpu()
+    if isinstance(x, dict):
+        return {k: _to_cpu(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return type(x)(_to_cpu(v) for v in x)
+    return x
+
+
+def _to_device(x, device):
+    if isinstance(x, torch.Tensor):
+        return x.to(device)
+    if isinstance(x, dict):
+        return {k: _to_device(v, device) for k, v in x.items()}
+    return x
+
+
+def save_checkpoint(path: Path, payload: dict) -> None:
+    """Write atomically: a session that dies mid-write leaves the previous checkpoint intact."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    torch.save(payload, tmp)
+    os.replace(tmp, path)
+
+
+def load_checkpoint(path: Path, cfg: ExperimentConfig, backend: str) -> dict | None:
+    """Return the checkpoint at ``path`` if it exists and matches ``cfg``, else None."""
+    if not path.exists():
+        return None
+    ckpt = torch.load(path, map_location="cpu", weights_only=False)
+    if ckpt.get("version") != CHECKPOINT_VERSION:
+        raise ValueError(f"{path} has checkpoint version {ckpt.get('version')}, expected {CHECKPOINT_VERSION}; "
+                         "delete it or pass --no-resume")
+    saved = ckpt["config"]
+    now = _training_fields(cfg)
+    diff = sorted(k for k in set(saved) | set(now) if saved.get(k) != now.get(k))
+    if diff:
+        detail = ", ".join(f"{k}: {saved.get(k)!r} -> {now.get(k)!r}" for k in diff)
+        raise ValueError(f"{path} was written with different training settings ({detail}). "
+                         "Delete it, use another --tag, or pass --no-resume to start over.")
+    if ckpt["backend"] != backend:
+        raise ValueError(f"{path} was trained with the {ckpt['backend']} backend, this run uses {backend}. "
+                         "Delete it or pass --no-resume.")
+    return ckpt
+
+
+# --------------------------------------------------------------------------- #
 # Training
 # --------------------------------------------------------------------------- #
-def train_gaussians(train: Views, init_points, cfg: ExperimentConfig, prior: DepthPrior | None = None, log=print):
-    """Optimise Gaussians on the training views. Returns (params, final train w2c, stats)."""
+def train_gaussians(train: Views, init_points, cfg: ExperimentConfig, prior: DepthPrior | None = None, log=print,
+                    ckpt_path: str | Path | None = None):
+    """Optimise Gaussians on the training views. Returns (params, final train w2c, stats).
+
+    With ``ckpt_path``, a resumable checkpoint (Gaussians, optimiser and densification
+    state, train-pose deltas, step and RNG states) is written every ``cfg.ckpt_every``
+    steps and after the last step, and training continues from it when it exists.
+    """
     from gsplat import DefaultStrategy
 
     device = train.images.device
@@ -274,6 +349,51 @@ def train_gaussians(train: Views, init_points, cfg: ExperimentConfig, prior: Dep
     strategy.check_sanity(params, optimizers)
     state = strategy.initialize_state(scene_scale=scene_scale)
 
+    ckpt_path = Path(ckpt_path) if ckpt_path is not None else None
+    start_step, elapsed_before = 0, 0.0
+    last = {}
+    ckpt = load_checkpoint(ckpt_path, cfg, backend) if (ckpt_path is not None and cfg.resume) else None
+    if ckpt is not None:
+        # Densification changes the number of Gaussians, so rebuild params and optimisers at the saved size.
+        params = torch.nn.ParameterDict(
+            {k: torch.nn.Parameter(v.to(device)) for k, v in ckpt["params"].items()}
+        )
+        optimizers = create_optimizers(params, scene_scale, cfg)
+        for name, opt in optimizers.items():
+            opt.load_state_dict(ckpt["optimizers"][name])
+        if pose_delta is not None:
+            with torch.no_grad():
+                pose_delta.copy_(ckpt["pose_delta"].to(device))
+            pose_opt.load_state_dict(ckpt["pose_opt"])
+        state = _to_device(ckpt["strategy_state"], device)
+        rng.bit_generator.state = ckpt["numpy_rng"]
+        torch.set_rng_state(ckpt["torch_rng"])
+        if device.type == "cuda" and ckpt.get("cuda_rng") is not None:
+            torch.cuda.set_rng_state(ckpt["cuda_rng"], device)
+        start_step, elapsed_before, last = ckpt["step"], ckpt["train_seconds"], ckpt["last"]
+        if log:
+            log(f"resuming from {ckpt_path} at step {start_step}/{cfg.max_steps} "
+                f"({params['means'].shape[0]} gaussians)")
+        del ckpt
+
+    def checkpoint(next_step: int) -> None:
+        save_checkpoint(ckpt_path, {
+            "version": CHECKPOINT_VERSION,
+            "step": next_step,
+            "config": _training_fields(cfg),
+            "backend": backend,
+            "params": {k: v.detach().cpu() for k, v in params.items()},
+            "optimizers": {k: _to_cpu(opt.state_dict()) for k, opt in optimizers.items()},
+            "pose_delta": None if pose_delta is None else pose_delta.detach().cpu(),
+            "pose_opt": None if pose_opt is None else _to_cpu(pose_opt.state_dict()),
+            "strategy_state": _to_cpu(state),
+            "numpy_rng": rng.bit_generator.state,
+            "torch_rng": torch.get_rng_state(),
+            "cuda_rng": torch.cuda.get_rng_state(device) if device.type == "cuda" else None,
+            "train_seconds": elapsed_before + time.time() - t0,
+            "last": last,
+        })
+
     weights = None
     if prior is not None and prior.kind == "depth":
         weights = torch.stack(
@@ -283,8 +403,7 @@ def train_gaussians(train: Views, init_points, cfg: ExperimentConfig, prior: Dep
     align = resolve_depth_align(cfg)
 
     t0 = time.time()
-    last = {}
-    for step in range(cfg.max_steps):
+    for step in range(start_step, cfg.max_steps):
         i = int(rng.integers(N))
         w2c = train.w2c[i]
         if pose_delta is not None:
@@ -318,13 +437,18 @@ def train_gaussians(train: Views, init_points, cfg: ExperimentConfig, prior: Dep
         if log and (step % max(cfg.max_steps // 10, 1) == 0 or step == cfg.max_steps - 1):
             log(f"step {step:6d}  rgb {last['loss_rgb']:.4f}  depth {last['loss_depth']}  "
                 f"gaussians {params['means'].shape[0]}")
+        if ckpt_path is not None and (
+            step == cfg.max_steps - 1 or (cfg.ckpt_every > 0 and (step + 1) % cfg.ckpt_every == 0)
+        ):
+            checkpoint(step + 1)
 
     w2c_final = train.w2c
     if pose_delta is not None:
         with torch.no_grad():
             w2c_final = se3_exp(pose_delta) @ train.w2c
     stats = {
-        "train_seconds": time.time() - t0,
+        "train_seconds": elapsed_before + time.time() - t0,
+        "resumed_from_step": start_step,
         "n_gaussians": int(params["means"].shape[0]),
         "scene_scale": scene_scale,
         "backend": backend,
@@ -400,7 +524,8 @@ def run_experiment(
     if out is not None:
         out.mkdir(parents=True, exist_ok=True)
     train, test, init_points, prior, diag = build_protocol(scene, split, cfg, prior_dir, device)
-    params, w2c_final, stats = train_gaussians(train, init_points, cfg, prior, log)
+    ckpt_path = out / CHECKPOINT_NAME if (out is not None and cfg.ckpt_every > 0) else None
+    params, w2c_final, stats = train_gaussians(train, init_points, cfg, prior, log, ckpt_path=ckpt_path)
 
     if cfg.optimize_train_poses and cfg.pose_source == "vggt":
         # The scene followed the refined training cameras, so re-anchor the test cameras on them.
@@ -429,6 +554,8 @@ def run_experiment(
     if out is not None:
         (out / "results.json").write_text(json.dumps(result, indent=2))
         torch.save({k: v.detach().cpu() for k, v in params.items()}, out / "gaussians.pt")
+        if ckpt_path is not None and not cfg.keep_checkpoint:
+            ckpt_path.unlink(missing_ok=True)
     if log:
         log(f"[{scene.name}] {cfg.run_name()}: {result['metrics']}")
     return result

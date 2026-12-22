@@ -448,6 +448,8 @@ def train_gaussians(train: Views, init_points, cfg: ExperimentConfig, prior: Dep
             # zeroes their Adam moments, so a fixed gsplat resetting too is harmless.
             reset_opa(params, optimizers, state, value=cfg.prune_opa * 2.0)
             n_resets += 1
+            if log:
+                log(f"step {step:6d}  opacity reset ({params['means'].shape[0]} gaussians)")
 
         last = {"loss_rgb": loss_rgb.item(), "loss_depth": None if loss_d is None else loss_d.item()}
         if log and (step % max(cfg.max_steps // 10, 1) == 0 or step == cfg.max_steps - 1):

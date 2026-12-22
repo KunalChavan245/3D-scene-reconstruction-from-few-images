@@ -19,8 +19,9 @@ One entry per working session: what was run, the exact command, the result, and 
 - kunal ran Milestone A on a Kaggle T4 (gsplat 1.5.3, Python 3.13): full-view fern, `--init sfm_all`, 30k steps, resumed once from the step-8000 checkpoint. Result: PSNR 20.27, SSIM 0.816, LPIPS 0.183, 1,225,250 Gaussians. Far below the ~25 dB NeRF reports on fern, while SSIM and LPIPS looked reasonable.
 - Cause 1 (protocol and ground truth): `nerf_llff_data` has `SIMPLE_RADIAL` cameras. The loader undistorted every image with `cv2.remap` and the original K, which leaves a pure-black border for one sign of the distortion. That border is in the training images and in the test ground truth, at the same pixels in every view, so no scene can render it. Now LLFF images are used raw as pinhole (the published protocol), and when undistortion is on (Mip-NeRF 360) the result is cropped to the valid region.
 - Cause 2 (densification): gsplat 1.5.3's `DefaultStrategy` tests `step % reset_every == 0 & step > 0`, which Python parses as a chained comparison that is always False, so opacity was never reset. That lets floaters and the Gaussian count grow (3DGS relies on the reset to prune them). The training loop now resets opacity itself every `reset_every` steps until densification stops. Fixed upstream on gsplat `main`, not in the 1.5.3 release.
-- Which of the two explains most of the gap is not known yet: it needs the rerun.
+- Rerun (kunal, Kaggle T4, same command plus `--tag fix1`, fresh start, no resume): **PSNR 25.74, SSIM 0.858, LPIPS 0.135**, 952,609 Gaussians, final rgb loss 0.014. That is +5.5 dB over the first run and in line with published full-view LLFF fern numbers (NeRF reports about 25 dB). Milestone A passed; the GPU path is validated.
+- The two fixes changed together, so their separate shares are not measured. A CPU reproduction with fern's camera (k1 = 0.01975) put about 1% of pixels pure black and 1% darkened under the old loader.
 
 ## Next
 
-Milestone A in `docs/RUNNING_ON_GPU.md`: full-view 3DGS on LLFF `fern` to validate the GPU path against published numbers.
+Milestone B in `docs/RUNNING_ON_GPU.md`: vanilla 3DGS at 3/6/9 views on all LLFF scenes (leaky protocol), 3 seeds.

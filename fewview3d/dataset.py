@@ -10,7 +10,6 @@ Expected layout, the one shipped by ``nerf_llff_data`` and ``360_v2``::
 
 from __future__ import annotations
 
-import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -169,9 +168,9 @@ def _undistort_and_crop(img: Image.Image, K: np.ndarray, dist: np.ndarray):
     """
     try:
         import cv2
-    except ImportError:  # pragma: no cover - depends on the environment
-        warnings.warn("opencv-python is not installed; lens distortion is ignored")
-        return img, K
+    except ImportError as e:  # pragma: no cover - depends on the environment
+        raise ImportError("undistortion needs opencv-python-headless (pip install opencv-python-headless), "
+                          "or load the scene with undistort=False") from e
     arr = np.asarray(img)
     h, w = arr.shape[:2]
     K_new, roi = cv2.getOptimalNewCameraMatrix(K, dist, (w, h), 0)

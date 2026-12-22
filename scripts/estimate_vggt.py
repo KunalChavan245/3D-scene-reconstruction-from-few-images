@@ -7,13 +7,12 @@ Writes priors/<dataset>/<scene>/vggt_<n>views.npz. Needs a GPU and the vggt pack
 
 import argparse
 
-from _common import add_data_args, factor_of, scenes_of
+from _common import add_data_args, load_scene, scenes_of
 
-from fewview3d.dataset import load_colmap_scene
 from fewview3d.geometry import invert_se3, pose_errors
 from fewview3d.priors import mv_prior_path, save_mv_prior
 from fewview3d.priors.vggt_runner import run_vggt
-from fewview3d.registry import DATASETS, prior_dir, scene_dir, split_dir
+from fewview3d.registry import DATASETS, prior_dir, split_dir
 from fewview3d.splits import load_split, split_filename
 
 
@@ -30,7 +29,7 @@ def main():
     model = VGGT.from_pretrained(args.checkpoint).to(args.device).eval()
     views = args.views if args.views is not None else DATASETS[args.dataset]["views"]
     for name in scenes_of(args):
-        scene = load_colmap_scene(scene_dir(args.data_root, args.dataset, name), factor_of(args), name)
+        scene = load_scene(args, name)
         for n in views:
             split = load_split(split_dir(args.work_root, args.dataset, name) / split_filename(n), scene.names)
             tr = split["train"]

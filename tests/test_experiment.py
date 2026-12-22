@@ -6,7 +6,13 @@ import numpy as np
 import pytest
 import torch
 
-from fewview3d.experiment import ExperimentConfig, build_protocol, resolve_depth_align, run_experiment
+from fewview3d.experiment import (
+    ExperimentConfig,
+    build_protocol,
+    opacity_reset_due,
+    resolve_depth_align,
+    run_experiment,
+)
 from fewview3d.geometry import invert_se3
 from fewview3d.priors import load_mv_prior, mv_prior_path, save_mv_prior
 from fewview3d.splits import make_split
@@ -148,3 +154,43 @@ def test_confidence_weighting_protects_against_a_bad_depth_region(world, tmp_pat
         cfg = ExperimentConfig(conf_mode=mode, conf_lo_q=0.3, **base)
         losses[mode] = run_experiment(scene, split, cfg, prior_dir=pdir, log=None)["metrics"]["psnr"]
     assert losses["threshold"] > losses["none"]
+
+
+def test_opacity_reset_schedule():
+    due = [s for s in range(0, 16_000) if opacity_reset_due(s, 3000, 15_000)]
+    assert due == [3000, 6000, 9000, 12_000]
+    assert not any(opacity_reset_due(s, 0, 15_000) for s in range(10))
+
+
+def test_installed_gsplat_strategy_alone_never_resets_opacity():
+    """Documents why the training loop resets opacities itself (gsplat 1.5.3 precedence bug)."""
+    import gsplat
+    from gsplat import DefaultStrategy
+
+    params = torch.nn.ParameterDict({
+        "means": torch.nn.Parameter(torch.zeros(4, 3)), "scales": torch.nn.Parameter(torch.zeros(4, 3)),
+        "quats": torch.nn.Parameter(torch.ones(4, 4)), "opacities": torch.nn.Parameter(torch.full((4,), 3.0)),
+        "sh0": torch.nn.Parameter(torch.zeros(4, 1, 3)), "shN": torch.nn.Parameter(torch.zeros(4, 0, 3)),
+    })
+    opts = {k: torch.optim.Adam([{"params": v, "lr": 0.0, "name": k}]) for k, v in params.items()}
+    strategy = DefaultStrategy(refine_start_iter=10**9, refine_stop_iter=10**9, reset_every=10)
+    state = strategy.initialize_state()
+    means2d = torch.zeros(1, 4, 2, requires_grad=True)
+    means2d.sum().backward()
+    info = {"means2d": means2d, "radii": torch.ones(1, 4, 2, dtype=torch.int32), "width": 8, "height": 8,
+            "n_cameras": 1, "gaussian_ids": None}
+    strategy.step_post_backward(params, opts, state, 10, info, packed=False)
+    reset_by_gsplat = bool((params["opacities"] < 3.0).all())
+    if gsplat.__version__ == "1.5.3":
+        assert not reset_by_gsplat
+    # Either way the loop's own reset gives the 3DGS behaviour (next test).
+
+
+def test_training_loop_resets_opacity(world, tmp_path):
+    scene, _, split = world
+    # A reset on the very last step: the saved opacities must sit under the reset ceiling.
+    cfg = ExperimentConfig(**{**FAST, "max_steps": 141, "reset_every": 70, "refine_stop_frac": 1.0})
+    res = run_experiment(scene, split, cfg, out_dir=tmp_path / "run", log=None)
+    assert res["stats"]["opacity_resets"] == 2  # steps 70 and 140
+    opac = torch.sigmoid(torch.load(tmp_path / "run" / "gaussians.pt")["opacities"])
+    assert opac.max() <= cfg.prune_opa * 2.0 + 1e-6

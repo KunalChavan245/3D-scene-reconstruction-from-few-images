@@ -45,12 +45,15 @@ The scripts expect `data/<dataset>/<scene>/` with `images/`, optionally `images_
 
 ## 3. Milestone A: validate the GPU path on one scene
 
-Train with **all** views first. If this number is far from published 3DGS results on LLFF `fern` at 1/8 resolution, stop and report it before running anything else.
+Train with **all** views first. If this number is far from published results on LLFF `fern` (NeRF reports about 25 dB PSNR on fern with all views), stop and report it before running anything else.
 
 ```bash
 !python scripts/make_splits.py --dataset llff --views 0 3 6 9
+!python scripts/diagnose_scene.py --dataset llff --scenes fern
 !python scripts/train.py --dataset llff --scenes fern --n-views 0 --init sfm_all --max-steps 30000 --refine-stop-frac 0.5
 ```
+
+`diagnose_scene.py` prints the COLMAP camera model, the image size and intrinsics, and the share of pure-black pixels with and without undistortion. LLFF ships `SIMPLE_RADIAL` cameras; by default LLFF images are used raw as pinhole (`--undistort auto`), which is the protocol of NeRF, RegNeRF, FSGS and DNGaussian. The renders of the test views are saved in `outputs/.../renders/`; look at them next to the ground truth if a number is off.
 
 ## 4. Milestone B: the few-view failure (vanilla 3DGS, leaky protocol)
 

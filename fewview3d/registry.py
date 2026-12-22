@@ -11,6 +11,9 @@ DATASETS = {
         "factor": 8,
         "views": [3, 6, 9],
         "camera_path": "forward-facing",
+        # nerf_llff_data ships SIMPLE_RADIAL cameras, but NeRF / RegNeRF / FSGS / DNGaussian
+        # treat the images as pinhole and score the raw images_8 files. Keep them raw.
+        "undistort": False,
     },
     # Unbounded 360-degree captures, 125-311 images each. Few-view papers use 12 or 24 views.
     "mipnerf360": {
@@ -18,6 +21,7 @@ DATASETS = {
         "factor": 8,
         "views": [12, 24],
         "camera_path": "360",
+        "undistort": True,
     },
 }
 

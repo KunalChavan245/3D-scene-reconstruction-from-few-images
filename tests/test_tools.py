@@ -126,3 +126,22 @@ def test_scripts_end_to_end_on_a_colmap_export(tmp_path):
     assert (work / "outputs/llff/fern" / runs[0] / "renders").exists()
     table = _run("aggregate.py", "--work-root", work, "--out", work / "results")
     assert "## Main table" in table and (work / "results/results.csv").exists()
+
+
+def test_eval_saved_reports_train_and_test(tmp_path):
+    scene, _, _ = make_synthetic_scene()
+    data, work = tmp_path / "data", tmp_path / "work"
+    _export_colmap(scene, data / "llff" / "fern")
+    common = ["--data-root", data, "--work-root", work, "--dataset", "llff", "--scenes", "fern", "--factor", 1]
+    _run("make_splits.py", *common, "--views", 3)
+    _run("train.py", *common, "--n-views", 3, "--max-steps", 60, "--no-with-lpips", "--max-init-points", 300,
+         "--device", "cpu")
+    run = work / "outputs/llff/fern/pose-colmap_prior-none_3v_seed0"
+    out = _run("eval_saved.py", "--data-root", data, "--dataset", "llff", "--factor", 1, "--run", run,
+               "--device", "cpu")
+    assert "train: mean PSNR" in out and "test: mean PSNR" in out and "train - test PSNR gap" in out
+    saved = json.loads((run / "results.json").read_text())
+    # the re-evaluation reproduces the test PSNR written at the end of training
+    test_psnr = float(out.split("test: mean PSNR ")[1].split()[0])
+    assert abs(test_psnr - saved["metrics"]["psnr"]) < 0.05
+    assert len(list((run / "diag").glob("*_render_gt_err.png"))) == len(saved["test_views"])

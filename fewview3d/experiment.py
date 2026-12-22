@@ -310,6 +310,11 @@ def load_checkpoint(path: Path, cfg: ExperimentConfig, backend: str) -> dict | N
 # --------------------------------------------------------------------------- #
 # Training
 # --------------------------------------------------------------------------- #
+def opacity_reset_due(step: int, reset_every: int, refine_stop: int) -> bool:
+    """3DGS resets opacities every ``reset_every`` steps while densification is running."""
+    return reset_every > 0 and 0 < step < refine_stop and step % reset_every == 0
+
+
 def train_gaussians(train: Views, init_points, cfg: ExperimentConfig, prior: DepthPrior | None = None, log=print,
                     ckpt_path: str | Path | None = None):
     """Optimise Gaussians on the training views. Returns (params, final train w2c, stats).
@@ -319,6 +324,7 @@ def train_gaussians(train: Views, init_points, cfg: ExperimentConfig, prior: Dep
     steps and after the last step, and training continues from it when it exists.
     """
     from gsplat import DefaultStrategy
+    from gsplat.strategy.ops import reset_opa
 
     device = train.images.device
     backend = pick_backend(cfg.backend, device)
@@ -338,11 +344,12 @@ def train_gaussians(train: Views, init_points, cfg: ExperimentConfig, prior: Dep
         pose_delta = torch.zeros(N, 6, device=device, requires_grad=True)
         pose_opt = torch.optim.Adam([pose_delta], lr=cfg.lr_pose)
 
+    refine_stop = int(cfg.max_steps * cfg.refine_stop_frac)
     strategy = DefaultStrategy(
         prune_opa=cfg.prune_opa,
         grow_grad2d=cfg.grow_grad2d,
         refine_start_iter=cfg.refine_start,
-        refine_stop_iter=int(cfg.max_steps * cfg.refine_stop_frac),
+        refine_stop_iter=refine_stop,
         refine_every=cfg.refine_every,
         reset_every=cfg.reset_every,
     )
@@ -402,6 +409,7 @@ def train_gaussians(train: Views, init_points, cfg: ExperimentConfig, prior: Dep
         )
     align = resolve_depth_align(cfg)
 
+    n_resets = 0
     t0 = time.time()
     for step in range(start_step, cfg.max_steps):
         i = int(rng.integers(N))
@@ -432,6 +440,14 @@ def train_gaussians(train: Views, init_points, cfg: ExperimentConfig, prior: Dep
         for group in optimizers["means"].param_groups:
             group["lr"] *= means_decay
         strategy.step_post_backward(params, optimizers, state, step, info, packed=False)
+        if opacity_reset_due(step, cfg.reset_every, refine_stop):
+            # gsplat 1.5.3 (the current PyPI release) writes this test as
+            # ``step % reset_every == 0 & step > 0``, which Python parses as a chained
+            # comparison that is always False, so its DefaultStrategy never resets
+            # opacities. Do it here. reset_opa only clamps opacities to a ceiling and
+            # zeroes their Adam moments, so a fixed gsplat resetting too is harmless.
+            reset_opa(params, optimizers, state, value=cfg.prune_opa * 2.0)
+            n_resets += 1
 
         last = {"loss_rgb": loss_rgb.item(), "loss_depth": None if loss_d is None else loss_d.item()}
         if log and (step % max(cfg.max_steps // 10, 1) == 0 or step == cfg.max_steps - 1):
@@ -450,6 +466,7 @@ def train_gaussians(train: Views, init_points, cfg: ExperimentConfig, prior: Dep
         "train_seconds": elapsed_before + time.time() - t0,
         "resumed_from_step": start_step,
         "n_gaussians": int(params["means"].shape[0]),
+        "opacity_resets": n_resets,  # in this process (a resumed run counts only its own)
         "scene_scale": scene_scale,
         "backend": backend,
         "sh_degree_used": max_sh,

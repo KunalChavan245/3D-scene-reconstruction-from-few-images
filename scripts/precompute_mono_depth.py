@@ -7,11 +7,10 @@ Writes priors/<dataset>/<scene>/mono/<image>.npy. Needs a GPU and `transformers`
 
 import argparse
 
-from _common import add_data_args, factor_of, scenes_of
+from _common import add_data_args, load_scene, scenes_of
 
-from fewview3d.dataset import load_colmap_scene
 from fewview3d.priors.mono_runner import DEFAULT_MODEL, load_pipeline, predict_disparity, save_disparity
-from fewview3d.registry import DATASETS, prior_dir, scene_dir, split_dir
+from fewview3d.registry import DATASETS, prior_dir, split_dir
 from fewview3d.splits import load_split, split_filename
 
 
@@ -25,7 +24,7 @@ def main():
     pipe = load_pipeline(args.model, args.device)
     views = args.views if args.views is not None else DATASETS[args.dataset]["views"]
     for name in scenes_of(args):
-        scene = load_colmap_scene(scene_dir(args.data_root, args.dataset, name), factor_of(args), name)
+        scene = load_scene(args, name)
         needed = set()
         for n in views:
             needed |= set(load_split(split_dir(args.work_root, args.dataset, name) / split_filename(n), scene.names)["train"])

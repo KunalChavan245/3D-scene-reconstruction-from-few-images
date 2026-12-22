@@ -66,8 +66,21 @@ def _list_images(folder: Path) -> list[Path]:
     return sorted(p for p in folder.iterdir() if p.suffix in IMAGE_EXTS)
 
 
-def load_colmap_scene(root: str | Path, factor: int = 1, name: str | None = None) -> SceneData:
-    """Load a COLMAP scene, using ``images_<factor>`` if present, else resizing on the fly."""
+def load_colmap_scene(
+    root: str | Path, factor: int = 1, name: str | None = None, undistort: bool = True, log=print
+) -> SceneData:
+    """Load a COLMAP scene, using ``images_<factor>`` if present, else resizing on the fly.
+
+    ``undistort`` controls what happens when the COLMAP camera has lens distortion
+    (e.g. ``SIMPLE_RADIAL``, which is what ``nerf_llff_data`` ships):
+
+    * ``True``: undistort every image and crop to the region that is valid in all of
+      them, so no black border is left in the training or ground-truth images.
+    * ``False``: keep the images exactly as stored and treat the camera as a pinhole
+      with the same focal length and principal point. This is the protocol of NeRF,
+      RegNeRF, FSGS and DNGaussian on LLFF, whose metrics are computed on the raw
+      ``images_8`` files, so it is the one to use for comparable numbers there.
+    """
     root = Path(root)
     sparse = root / "sparse" / "0"
     if not sparse.exists():
@@ -96,17 +109,21 @@ def load_colmap_scene(root: str | Path, factor: int = 1, name: str | None = None
         )
 
     images, Ks, w2cs = [], [], []
+    distorted = sorted({cams[r.camera_id].model for r in records if np.abs(cams[r.camera_id].distortion()).max() > 1e-6})
+    if distorted and log:
+        how = "undistorting and cropping to the valid region" if undistort else "using the raw images as pinhole (undistort off)"
+        log(f"[{name or root.name}] COLMAP camera model {', '.join(distorted)} has lens distortion: {how}")
     for rec, path in zip(records, paths):
         cam = cams[rec.camera_id]
         img = Image.open(path).convert("RGB")
-        K = cam.K()
-        dist = cam.distortion()
-        if np.abs(dist).max() > 1e-6:
-            img, K = _undistort(img, K, dist, cam.width, cam.height)
         if factor > 1 and not use_small:
             new_size = (round(cam.width / factor), round(cam.height / factor))
             img = img.resize(new_size, Image.LANCZOS)
-        K = scale_intrinsics(K, img.width / cam.width, img.height / cam.height)
+        # Intrinsics at the resolution of the loaded image.
+        K = scale_intrinsics(cam.K(), img.width / cam.width, img.height / cam.height)
+        dist = cam.distortion()
+        if undistort and np.abs(dist).max() > 1e-6:
+            img, K = _undistort_and_crop(img, K, dist)
         w2c = np.eye(4)
         w2c[:3, :3] = qvec_to_rotmat(rec.qvec)
         w2c[:3, 3] = rec.tvec
@@ -140,18 +157,31 @@ def load_colmap_scene(root: str | Path, factor: int = 1, name: str | None = None
     )
 
 
-def _undistort(img: Image.Image, K: np.ndarray, dist: np.ndarray, width: int, height: int):
-    """Remove lens distortion so that the pinhole model used by the renderer is exact."""
+def _undistort_and_crop(img: Image.Image, K: np.ndarray, dist: np.ndarray):
+    """Remove lens distortion and crop away the pixels that have no source.
+
+    A plain ``cv2.remap`` with the original ``K`` leaves black (zero) pixels along
+    the border for one sign of the distortion. Those pixels sit at the same image
+    position in every view, which no 3D scene can explain, and they are part of the
+    ground truth at test time, so they cost several dB of PSNR. The crop follows
+    gsplat's COLMAP parser: ``getOptimalNewCameraMatrix`` with ``alpha=0`` keeps
+    only valid pixels.
+    """
     try:
         import cv2
     except ImportError:  # pragma: no cover - depends on the environment
         warnings.warn("opencv-python is not installed; lens distortion is ignored")
         return img, K
     arr = np.asarray(img)
-    sx, sy = arr.shape[1] / width, arr.shape[0] / height
-    K_img = scale_intrinsics(K, sx, sy)
-    map1, map2 = cv2.initUndistortRectifyMap(
-        K_img, dist, None, K_img, (arr.shape[1], arr.shape[0]), cv2.CV_32FC1
-    )
+    h, w = arr.shape[:2]
+    K_new, roi = cv2.getOptimalNewCameraMatrix(K, dist, (w, h), 0)
+    map1, map2 = cv2.initUndistortRectifyMap(K, dist, None, K_new, (w, h), cv2.CV_32FC1)
     out = cv2.remap(arr, map1, map2, interpolation=cv2.INTER_LINEAR)
-    return Image.fromarray(out), K
+    x, y, rw, rh = roi
+    if rw <= 0 or rh <= 0:
+        raise ValueError("undistortion left no valid pixels; check the COLMAP distortion parameters")
+    out = out[y : y + rh, x : x + rw]
+    K_new = np.array(K_new, dtype=np.float64)
+    K_new[0, 2] -= x
+    K_new[1, 2] -= y
+    return Image.fromarray(np.ascontiguousarray(out)), K_new

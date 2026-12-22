@@ -80,3 +80,54 @@ def test_downsampling_scales_intrinsics(tmp_path):
     scene = load_colmap_scene(tmp_path, factor=2)
     assert scene.images.shape == (6, 15, 20, 3)
     assert np.allclose(scene.K[0], [[17.5, 0, 10], [0, 17.5, 7.5], [0, 0, 1]])
+
+
+def _write_distorted_scene(root, k1, w=200, h=150, f=160.0, point=(0.45, -0.3)):
+    """A SIMPLE_RADIAL scene whose images are flat grey with one bright blob at a known ray."""
+    _write_scene(root, w=w, h=h, model="SIMPLE_PINHOLE")
+    cio.write_cameras_bin(root / "sparse/0/cameras.bin",
+                          {1: cio.ColmapCamera(1, "SIMPLE_RADIAL", w, h, np.array([f, w / 2, h / 2, k1]))})
+    x, y = point
+    r2 = x * x + y * y
+    u, v = f * x * (1 + k1 * r2) + w / 2, f * y * (1 + k1 * r2) + h / 2  # where COLMAP's model images the ray
+    ys, xs = np.mgrid[0:h, 0:w] + 0.5
+    blob = np.exp(-((xs - u) ** 2 + (ys - v) ** 2) / (2 * 1.5**2))
+    img = np.clip(100 + 150 * blob, 0, 255).round().astype(np.uint8)
+    for p in (root / "images").iterdir():
+        Image.fromarray(np.repeat(img[..., None], 3, axis=2)).save(p)
+    return np.array([x, y, 1.0]), (u, v)
+
+
+def _blob_centre(img):
+    g = img[..., 0].astype(np.float64) - 100
+    g[g < 30] = 0
+    ys, xs = np.mgrid[0 : g.shape[0], 0 : g.shape[1]] + 0.5
+    return (g * xs).sum() / g.sum(), (g * ys).sum() / g.sum()
+
+
+@pytest.mark.parametrize("k1", [0.08, -0.08])
+def test_undistortion_crops_black_border_and_keeps_geometry(tmp_path, k1):
+    ray, _ = _write_distorted_scene(tmp_path, k1)
+    scene = load_colmap_scene(tmp_path, undistort=True, log=None)
+    # No pixel without a source survives: the old remap left a zero border for k1 > 0.
+    assert scene.images.min() >= 95
+    # The blob is now where the pinhole model of the returned K puts the ray.
+    u, v = (scene.K[0] @ ray)[:2]
+    cu, cv = _blob_centre(scene.images[0])
+    assert abs(cu - u) < 0.3 and abs(cv - v) < 0.3
+
+
+def test_undistort_off_keeps_raw_images_as_pinhole(tmp_path):
+    _, (u, v) = _write_distorted_scene(tmp_path, 0.08)
+    scene = load_colmap_scene(tmp_path, undistort=False, log=None)
+    raw = np.asarray(Image.open(scene.image_paths[0]).convert("RGB"))
+    assert np.array_equal(scene.images[0], raw)
+    assert np.allclose(scene.K[0], [[160, 0, 100], [0, 160, 75], [0, 0, 1]])
+    cu, cv = _blob_centre(scene.images[0])
+    assert abs(cu - u) < 0.3 and abs(cv - v) < 0.3
+
+
+def test_llff_protocol_keeps_raw_images():
+    from fewview3d.registry import DATASETS
+
+    assert DATASETS["llff"]["undistort"] is False

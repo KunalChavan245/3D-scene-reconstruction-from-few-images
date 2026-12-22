@@ -10,11 +10,10 @@ which matters on Kaggle/Colab session limits. Keep --work-root on persistent sto
 import argparse
 import traceback
 
-from _common import add_config_args, add_data_args, config_from_args, factor_of, scenes_of
+from _common import add_config_args, add_data_args, config_from_args, load_scene, scenes_of
 
-from fewview3d.dataset import load_colmap_scene
 from fewview3d.experiment import run_experiment
-from fewview3d.registry import DATASETS, output_dir, prior_dir, scene_dir, split_dir
+from fewview3d.registry import DATASETS, output_dir, prior_dir, split_dir
 from fewview3d.splits import load_split, split_filename
 
 # (pose_source, depth_prior): the six cells of the main table.
@@ -37,7 +36,7 @@ def main():
     grid = [tuple(c.split(":")) for c in args.cells] if args.cells else GRID
     failures = []
     for name in scenes_of(args):
-        scene = load_colmap_scene(scene_dir(args.data_root, args.dataset, name), factor_of(args), name)
+        scene = load_scene(args, name)
         for n in views:
             split = load_split(split_dir(args.work_root, args.dataset, name) / split_filename(n), scene.names)
             for pose, prior in grid:

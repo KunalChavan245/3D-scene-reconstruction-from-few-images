@@ -14,10 +14,11 @@ dependencies = [
     "pillow",
     "torch",
     "gsplat>=1.4",
+    "opencv-python-headless",  # lens undistortion in the scene loader
 ]
 
 [project.optional-dependencies]
-eval = ["lpips", "opencv-python-headless"]
+eval = ["lpips"]
 priors = ["transformers", "huggingface_hub"]
 dev = ["pytest", "matplotlib"]
 

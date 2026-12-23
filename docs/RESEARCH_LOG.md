@@ -58,7 +58,12 @@ One entry per working session: what was run, the exact command, the result, and 
 - Confidence weighting of VGGT depth hurts (gain over no prior +0.20 dB vs +0.54 for uniform weights, under VGGT poses). Every prior helps in 39 of 40 scene-level comparisons.
 - VGGT training-pose error vs full-view COLMAP: 0.04 to 0.33 degrees.
 
+## 2026-12-23: Matched-initialisation follow-up prepared (code only, no new results)
+
+- `aggregate.py` gains the table "Depth priors with matched initialisation": COLMAP poses + VGGT init (`init-prior` runs) next to VGGT poses + VGGT init, each prior with ΔPSNR against its own no-prior run.
+- The follow-up cells `colmap:mono:prior`, `colmap:vggt:prior`, `colmap:vggt_conf:prior` (72 runs) are checked end to end on CPU. Steps: [RENTED_GPU_MATCHED_INIT.md](RENTED_GPU_MATCHED_INIT.md), with the one-shot container setup `scripts/setup_rented_gpu.sh`.
+
 ## Next
 
-- Separate prior gain from initialisation: run the prior cells under COLMAP poses with VGGT initialisation (`colmap:mono:prior`, `colmap:vggt:prior`, `colmap:vggt_conf:prior`), and check why confidence weighting hurts (weight maps vs where the prior helps; `threshold` mode).
+- Run the matched-initialisation follow-up ([RENTED_GPU_MATCHED_INIT.md](RENTED_GPU_MATCHED_INIT.md)), and check why confidence weighting hurts (weight maps vs where the prior helps; `threshold` mode).
 - Test whether the findings hold where poses are hard: a wide-baseline / 360° dataset (Mip-NeRF 360) and 6 / 9 views.

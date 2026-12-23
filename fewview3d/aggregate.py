@@ -154,6 +154,18 @@ def per_scene_table(rows: list[dict], metric: str = "psnr") -> str:
     return "\n".join(lines)
 
 
+def pose_error_table(rows: list[dict]) -> str:
+    """Accuracy of the honest (estimated) training poses against full-view COLMAP, per scene."""
+    lines = ["| Dataset | Views | Scene | Rotation error (deg) | Centre error (rel. to camera spread) |",
+             "|---|---|---|---|---|"]
+    for (d, n, scene), grp in sorted(group([r for r in rows if r["pose"] != "colmap"],
+                                           ("dataset", "n_views", "scene")).items()):
+        rot, cen = _avg([r["pose_rot_err_deg"] for r in grp]), _avg([r["pose_centre_err"] for r in grp])
+        if rot is not None:
+            lines.append(f"| {d} | {n} | {scene} | {rot:.2f} | {cen:.3f} |")
+    return "\n".join(lines)
+
+
 def report(rows: list[dict]) -> str:
     rows = [r for r in rows if not r.get("tag")]  # ablation runs are tabulated separately
     parts = [
@@ -162,5 +174,6 @@ def report(rows: list[dict]) -> str:
         "## Pose leakage: full-view COLMAP poses vs honest poses", leakage_table(rows),
         "## Where does a prior help or hurt? (by scene type)", scene_type_table(rows),
         "## Per-scene gain of each prior", per_scene_table(rows),
+        "## Honest pose accuracy (estimated training poses vs full-view COLMAP)", pose_error_table(rows),
     ]
     return "\n\n".join(parts) + "\n"

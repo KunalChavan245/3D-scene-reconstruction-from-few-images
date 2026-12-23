@@ -13,29 +13,47 @@ the same command in a new session to continue.
 """
 
 import argparse
+import json
 import time
 import traceback
 
 from _common import add_config_args, add_data_args, config_from_args, load_scene, scenes_of
 
-from fewview3d.experiment import DEPTH_PRIORS, POSE_SOURCES, run_experiment
+from fewview3d.experiment import DEPTH_PRIORS, POSE_SOURCES, resolve_test_refine, run_experiment
 from fewview3d.registry import DATASETS, output_dir, prior_dir, split_dir
 from fewview3d.splits import load_split, split_filename
 
-# (pose_source, depth_prior): the eight cells of the main table.
-GRID = [(pose, prior) for pose in POSE_SOURCES for prior in DEPTH_PRIORS]
+INITS = ("auto", "sfm_all", "sfm_train", "random", "prior")
+# (pose_source, depth_prior, init): the eight cells of the main table.
+# init None means "use --init" (default auto).
+GRID = [(pose, prior, None) for pose in POSE_SOURCES for prior in DEPTH_PRIORS]
 
 
-def parse_cells(cells: list[str] | None) -> list[tuple[str, str]]:
+def parse_cells(cells: list[str] | None) -> list[tuple[str, str, str]]:
+    """``pose:prior`` or ``pose:prior:init`` (a control run with a non-default initialisation)."""
     if not cells:
         return list(GRID)
     out = []
     for c in cells:
-        pose, sep, prior = c.partition(":")
-        if not sep or pose not in POSE_SOURCES or prior not in DEPTH_PRIORS:
-            raise SystemExit(f"bad cell {c!r}: use pose:prior with pose in {POSE_SOURCES} and prior in {DEPTH_PRIORS}")
-        out.append((pose, prior))
+        parts = c.split(":")
+        if len(parts) == 2:
+            parts.append(None)
+        if len(parts) != 3 or parts[0] not in POSE_SOURCES or parts[1] not in DEPTH_PRIORS or parts[2] not in (*INITS, None):
+            raise SystemExit(f"bad cell {c!r}: use pose:prior[:init] with pose in {POSE_SOURCES}, "
+                             f"prior in {DEPTH_PRIORS}, init in {INITS}")
+        out.append(tuple(parts))
     return out
+
+
+def finished(out, cfg) -> bool:
+    """A run counts as done if it has results scored the way this sweep scores them."""
+    path = out / "results.json"
+    if not path.exists():
+        return False
+    if json.loads(path.read_text()).get("pose_refined") != resolve_test_refine(cfg):
+        print(f"rerun {out.name}: its results were scored with a different test-pose refinement setting")
+        return False
+    return True
 
 
 def main():
@@ -59,13 +77,14 @@ def main():
             splits[name, n] = load_split(split_dir(args.work_root, args.dataset, name) / split_filename(n),
                                          scenes[name].names)
 
-    jobs = [(pose, prior, name, n, seed) for pose, prior in grid for name in scenes for n in views for seed in args.seeds]
+    jobs = [(pose, prior, init, name, n, seed)
+            for pose, prior, init in grid for name in scenes for n in views for seed in args.seeds]
     failures, done, skipped, ran = [], 0, 0, 0
-    for k, (pose, prior, name, n, seed) in enumerate(jobs):
-        cfg = config_from_args(args, pose_source=pose, depth_prior=prior, n_views=n, seed=seed)
+    for k, (pose, prior, init, name, n, seed) in enumerate(jobs):
+        cfg = config_from_args(args, pose_source=pose, depth_prior=prior, init=init or args.init, n_views=n, seed=seed)
         run = cfg.run_name() + (f"_{args.tag}" if args.tag else "")
         out = output_dir(args.work_root, args.dataset, name, run)
-        if (out / "results.json").exists():
+        if finished(out, cfg):
             done += 1
             continue
         hours = (time.time() - t_start) / 3600

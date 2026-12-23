@@ -14,8 +14,14 @@ two protocol axes the study is about are:
     mapped into that frame and refined photometrically at evaluation time.
 
 ``depth_prior``
-    ``none``, ``mono`` (per-image relative inverse depth, Pearson loss) or
-    ``vggt`` (multi-view depth, confidence-weighted L1).
+    ``none``; ``mono`` (per-image relative inverse depth, Pearson loss);
+    ``vggt`` (multi-view depth, L1 with every pixel weighted equally); or
+    ``vggt_conf`` (the same multi-view depth, L1 weighted per pixel by VGGT's own
+    confidence, see ``conf_mode``). ``vggt`` vs ``vggt_conf`` isolates what the
+    confidence map adds.
+
+Depth losses only use pixels the current render actually covers (alpha above
+``depth_min_alpha``); an empty pixel has no meaningful rendered depth.
 """
 
 from __future__ import annotations
@@ -53,17 +59,18 @@ from .render import pick_backend, render
 class ExperimentConfig:
     # protocol
     pose_source: str = "colmap"  # colmap | vggt
-    depth_prior: str = "none"  # none | mono | vggt
+    depth_prior: str = "none"  # none | mono | vggt | vggt_conf
     init: str = "auto"  # auto | sfm_all | sfm_train | random | prior
     n_views: int = 3
     seed: int = 0
     # depth loss
     lambda_depth: float = 0.05
     depth_align: str = "auto"  # auto | none | scale | scale_shift
-    conf_mode: str = "soft"  # none | threshold | soft
+    conf_mode: str = "soft"  # none | threshold | soft (used by depth_prior=vggt_conf only)
     conf_lo_q: float = 0.2
     conf_hi_q: float = 0.8
     depth_start_step: int = 0
+    depth_min_alpha: float = 0.5  # depth losses ignore pixels with lower rendered opacity
     # optimisation
     max_steps: int = 10_000
     sh_degree: int = 3
@@ -94,6 +101,7 @@ class ExperimentConfig:
     pose_refine_lr: float = 2e-3
     with_lpips: bool = True
     save_renders: bool = True
+    save_gaussians: bool = True  # write gaussians.pt (about 60 MB per run at 250k Gaussians)
     # runtime
     backend: str = "auto"  # auto | gsplat | torch
     device: str = "auto"
@@ -114,6 +122,16 @@ class Views:
     K: torch.Tensor  # (N, 3, 3)
     w2c: torch.Tensor  # (N, 4, 4)
     names: list[str]
+
+
+MULTIVIEW_PRIORS = ("vggt", "vggt_conf")
+DEPTH_PRIORS = ("none", "mono", *MULTIVIEW_PRIORS)
+POSE_SOURCES = ("colmap", "vggt")
+
+
+def effective_conf_mode(cfg: "ExperimentConfig") -> str:
+    """Plain ``vggt`` weights every pixel equally; only ``vggt_conf`` uses the confidence map."""
+    return cfg.conf_mode if cfg.depth_prior == "vggt_conf" else "none"
 
 
 @dataclass
@@ -182,9 +200,13 @@ def build_protocol(scene: SceneData, split: dict, cfg: ExperimentConfig, prior_d
     H, W = scene.height, scene.width
     diag: dict = {}
     mv: MultiViewPrior | None = None
-    if cfg.pose_source == "vggt" or cfg.depth_prior == "vggt":
+    if cfg.pose_source not in POSE_SOURCES:
+        raise ValueError(f"unknown pose_source {cfg.pose_source!r}; choose from {POSE_SOURCES}")
+    if cfg.depth_prior not in DEPTH_PRIORS:
+        raise ValueError(f"unknown depth_prior {cfg.depth_prior!r}; choose from {DEPTH_PRIORS}")
+    if cfg.pose_source == "vggt" or cfg.depth_prior in MULTIVIEW_PRIORS:
         if prior_dir is None:
-            raise ValueError("a prior directory is required for pose_source=vggt or depth_prior=vggt")
+            raise ValueError("a prior directory is required for pose_source=vggt or a vggt depth prior")
         mv = load_mv_prior(mv_prior_path(prior_dir, len(tr)), expected_names=train_names)
 
     init = resolve_init(cfg)
@@ -234,12 +256,12 @@ def build_protocol(scene: SceneData, split: dict, cfg: ExperimentConfig, prior_d
     if cfg.depth_prior == "mono":
         maps = load_mono_prior(prior_dir, train_names)
         prior = DepthPrior("disparity", torch.stack([resize_map(m, H, W) for m in maps]).to(device))
-    elif cfg.depth_prior == "vggt":
+    elif cfg.depth_prior in MULTIVIEW_PRIORS:
         depth = torch.stack([resize_map(d, H, W) for d in mv.depth]).to(device)
         conf = torch.stack([resize_map(c, H, W) for c in mv.conf]).to(device)
         prior = DepthPrior("depth", depth, conf)
-    elif cfg.depth_prior != "none":
-        raise ValueError(f"unknown depth_prior {cfg.depth_prior!r}")
+        diag["conf_mode_used"] = effective_conf_mode(cfg)
+        diag["depth_align_used"] = resolve_depth_align(cfg)
     return train, test, (xyz, rgb), prior, diag
 
 
@@ -252,7 +274,7 @@ CHECKPOINT_VERSION = 1
 # Fields that do not change what training computes, so a checkpoint stays valid if they differ.
 _RESUME_IGNORED = {
     "ckpt_every", "resume", "keep_checkpoint", "device", "backend",
-    "test_pose_refine", "pose_refine_steps", "pose_refine_lr", "with_lpips", "save_renders",
+    "test_pose_refine", "pose_refine_steps", "pose_refine_lr", "with_lpips", "save_renders", "save_gaussians",
 }
 
 
@@ -404,8 +426,8 @@ def train_gaussians(train: Views, init_points, cfg: ExperimentConfig, prior: Dep
     weights = None
     if prior is not None and prior.kind == "depth":
         weights = torch.stack(
-            [confidence_weights(None if prior.conf is None else prior.conf[i], prior.depth[i], cfg.conf_mode,
-                                cfg.conf_lo_q, cfg.conf_hi_q) for i in range(N)]
+            [confidence_weights(None if prior.conf is None else prior.conf[i], prior.depth[i],
+                                effective_conf_mode(cfg), cfg.conf_lo_q, cfg.conf_hi_q) for i in range(N)]
         )
     align = resolve_depth_align(cfg)
 
@@ -417,17 +439,19 @@ def train_gaussians(train: Views, init_points, cfg: ExperimentConfig, prior: Dep
         if pose_delta is not None:
             w2c = se3_exp(pose_delta[i]) @ w2c
         sh_deg = min(step // max(cfg.sh_degree_interval, 1), max_sh)
-        rgb_r, depth_r, _, info = render(params, w2c[None], train.K[i][None], W, H, sh_degree=sh_deg, backend=backend)
+        rgb_r, depth_r, alpha_r, info = render(params, w2c[None], train.K[i][None], W, H, sh_degree=sh_deg,
+                                               backend=backend)
         strategy.step_pre_backward(params, optimizers, state, step, info)
 
         loss_rgb = photometric_loss(rgb_r, train.images[i][None], cfg.lambda_dssim)
         loss = loss_rgb
         loss_d = None
         if prior is not None and cfg.lambda_depth > 0 and step >= cfg.depth_start_step:
+            covered = (alpha_r[0].detach() > cfg.depth_min_alpha).to(depth_r.dtype)
             if prior.kind == "disparity":
-                loss_d = pearson_depth_loss(depth_r[0], prior.depth[i])
+                loss_d = pearson_depth_loss(depth_r[0], prior.depth[i], mask=covered)
             else:
-                loss_d = confidence_depth_loss(depth_r[0], prior.depth[i], weights[i], align)
+                loss_d = confidence_depth_loss(depth_r[0], prior.depth[i], weights[i] * covered, align)
             loss = loss + cfg.lambda_depth * loss_d
         loss.backward()
 
@@ -572,7 +596,8 @@ def run_experiment(
     }
     if out is not None:
         (out / "results.json").write_text(json.dumps(result, indent=2))
-        torch.save({k: v.detach().cpu() for k, v in params.items()}, out / "gaussians.pt")
+        if cfg.save_gaussians:
+            torch.save({k: v.detach().cpu() for k, v in params.items()}, out / "gaussians.pt")
         if ckpt_path is not None and not cfg.keep_checkpoint:
             ckpt_path.unlink(missing_ok=True)
     if log:

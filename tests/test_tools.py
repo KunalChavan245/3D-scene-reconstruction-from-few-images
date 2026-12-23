@@ -116,14 +116,27 @@ def test_scripts_end_to_end_on_a_colmap_export(tmp_path):
 
     fast = ["--max-steps", 60, "--no-with-lpips", "--pose-refine-steps", 20, "--max-init-points", 300,
             "--device", "cpu"]
+    # existing priors are kept, so the GPU models are never loaded here
+    out = _run("estimate_vggt.py", *common, "--views", 3, "--device", "cpu")
+    assert "kept existing" in out and (pdir / "vggt_3views_pose_error.json").exists()
+    assert "(0 new)" in _run("precompute_mono_depth.py", *common, "--views", 3, "--device", "cpu")
+
     _run("train.py", *common, "--n-views", 3, *fast)
-    _run("run_sweep.py", *common, "--views", 3, "--seeds", 0, "--cells", "colmap:mono", "vggt:vggt", *fast)
-    again = _run("run_sweep.py", *common, "--views", 3, "--seeds", 0, "--cells", "colmap:mono", "vggt:vggt", *fast)
-    assert again.count("(done)") == 2  # resumable
+    cells = ["--cells", "colmap:mono", "vggt:vggt", "vggt:vggt_conf"]
+    out = _run("run_sweep.py", *common, "--views", 3, "--seeds", 0, *cells, "--time-budget-hours", 1e-9, *fast)
+    assert "3 not started (time budget)" in out
+    _run("run_sweep.py", *common, "--views", 3, "--seeds", 0, *cells, "--no-save-gaussians", *fast)
+    again = _run("run_sweep.py", *common, "--views", 3, "--seeds", 0, *cells, *fast)
+    assert "3 already done, 0 run now" in again  # resumable
     runs = sorted(p.parent.name for p in (work / "outputs/llff/fern").glob("*/results.json"))
     assert runs == ["pose-colmap_prior-mono_3v_seed0", "pose-colmap_prior-none_3v_seed0",
-                    "pose-vggt_prior-vggt_3v_seed0"]
+                    "pose-vggt_prior-vggt_3v_seed0", "pose-vggt_prior-vggt_conf_3v_seed0"]
     assert (work / "outputs/llff/fern" / runs[0] / "renders").exists()
+    assert not (work / "outputs/llff/fern" / runs[0] / "gaussians.pt").exists()
+    assert (work / "outputs/llff/fern" / runs[1] / "gaussians.pt").exists()
+    plain = json.loads((work / "outputs/llff/fern" / runs[2] / "results.json").read_text())
+    conf = json.loads((work / "outputs/llff/fern" / runs[3] / "results.json").read_text())
+    assert plain["diagnostics"]["conf_mode_used"] == "none" and conf["diagnostics"]["conf_mode_used"] == "soft"
     table = _run("aggregate.py", "--work-root", work, "--out", work / "results")
     assert "## Main table" in table and (work / "results/results.csv").exists()
 

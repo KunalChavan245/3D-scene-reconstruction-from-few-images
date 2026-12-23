@@ -55,6 +55,13 @@ def run_vggt(images: np.ndarray, names: list[str], model=None, device: str = "cu
     dtype = torch.bfloat16 if use_amp and torch.cuda.get_device_capability()[0] >= 8 else torch.float16
     with torch.no_grad(), torch.autocast(device_type=torch.device(device).type, dtype=dtype, enabled=use_amp):
         pred = model(x)
+    if use_amp and not _finite(pred):
+        # float16 (GPUs older than Ampere, e.g. a T4) can overflow; full precision fits easily for a few views.
+        print("VGGT: non-finite output under float16 autocast, recomputing in float32")
+        with torch.no_grad():
+            pred = model(x)
+    if not _finite(pred):
+        raise RuntimeError("VGGT returned non-finite poses or depth")
     extr, intr = pose_encoding_to_extri_intri(pred["pose_enc"].float(), x.shape[-2:])
     return predictions_to_prior(
         names,
@@ -63,6 +70,10 @@ def run_vggt(images: np.ndarray, names: list[str], model=None, device: str = "cu
         pred["depth"][0, ..., 0].float().cpu().numpy(),
         pred["depth_conf"][0].float().cpu().numpy(),
     )
+
+
+def _finite(pred: dict) -> bool:
+    return all(bool(torch.isfinite(pred[k]).all()) for k in ("pose_enc", "depth", "depth_conf"))
 
 
 def predictions_to_prior(names, extrinsics_3x4, intrinsics, depth, conf) -> MultiViewPrior:

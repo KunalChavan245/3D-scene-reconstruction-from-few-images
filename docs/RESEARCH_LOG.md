@@ -50,6 +50,15 @@ One entry per working session: what was run, the exact command, the result, and 
 
 - kunal is renting 8× RTX 4090 (GPU.ai community container) to run all 192 Milestone C runs from scratch on one machine (same hardware and priors for every run). `run_sweep.py` gained `--shard i --num-shards N` (shard i takes every N-th run), used as 2 processes per GPU. Steps: [RENTED_GPU_MILESTONE_C.md](RENTED_GPU_MILESTONE_C.md). The Kaggle session 1 runs serve only as a cross-check (T4 vs 4090).
 
+## 2026-12-23: Milestone C done (LLFF, 3 views)
+
+- kunal ran all 192 runs (7 cells + the `colmap:none:prior` control, 8 scenes, 3 seeds) on a rented 8× RTX 4090 machine in about 55 minutes, 16 processes, no errors. Tables and reading: [results/2026-12-23_milestone_c_llff_3views.md](results/2026-12-23_milestone_c_llff_3views.md).
+- Best PSNR: VGGT poses + monocular prior, 17.85 ± 0.04; best SSIM / LPIPS: VGGT poses + plain VGGT depth, 0.604 / 0.298. Leaky COLMAP baseline: 15.89 ± 0.10.
+- Honest (VGGT) poses beat leaky COLMAP poses by 1.29 dB without a prior, but the control attributes 0.91 dB of that to VGGT's dense initialisation; the remaining 0.37 dB appears only after test-pose refinement (before refinement VGGT poses are 0.60 dB behind COLMAP poses with the same initialisation).
+- Confidence weighting of VGGT depth hurts (gain over no prior +0.20 dB vs +0.54 for uniform weights, under VGGT poses). Every prior helps in 39 of 40 scene-level comparisons.
+- VGGT training-pose error vs full-view COLMAP: 0.04 to 0.33 degrees.
+
 ## Next
 
-Milestone C on Kaggle: the remaining seven cells at 3 views, 8 scenes, 3 seeds ([KAGGLE_MILESTONE_C.md](KAGGLE_MILESTONE_C.md)).
+- Separate prior gain from initialisation: run the prior cells under COLMAP poses with VGGT initialisation (`colmap:mono:prior`, `colmap:vggt:prior`, `colmap:vggt_conf:prior`), and check why confidence weighting hurts (weight maps vs where the prior helps; `threshold` mode).
+- Test whether the findings hold where poses are hard: a wide-baseline / 360° dataset (Mip-NeRF 360) and 6 / 9 views.

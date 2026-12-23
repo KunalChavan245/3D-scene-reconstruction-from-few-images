@@ -7,21 +7,22 @@
 #   bash ~/mc/repo/scripts/setup_rented_gpu.sh && source ~/.bashrc
 #
 # Handles what went wrong on the first machine: no `python` command, a pip too old for an
-# editable install, no CUDA compiler (nvcc), and no Python headers (Python.h) for gsplat's build.
+# editable install, no CUDA compiler (nvcc), no Python headers (Python.h) for gsplat's build,
+# and 16 sweep processes all downloading LPIPS's VGG16 weights at once (slow, one corrupt copy).
 set -euo pipefail
 BASE=${BASE:-$HOME/mc}
 REPO=$BASE/repo
 mkdir -p "$BASE"
 say() { printf '\n== %s\n' "$*"; }
 
-say "1/7 system packages"
+say "1/8 system packages"
 if command -v apt-get >/dev/null; then
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -qq
   apt-get install -y -qq python3-venv python3-pip python3-dev build-essential git wget unzip > /dev/null
 fi
 
-say "2/7 Python environment ($BASE/venv, reuses a preinstalled PyTorch)"
+say "2/8 Python environment ($BASE/venv, reuses a preinstalled PyTorch)"
 [ -x "$BASE/venv/bin/python" ] || python3 -m venv --system-site-packages "$BASE/venv"
 # shellcheck disable=SC1091
 source "$BASE/venv/bin/activate"
@@ -31,14 +32,14 @@ EOF
 python -m pip install -q -U pip setuptools wheel
 python -c "import torch" 2>/dev/null || python -m pip install -q torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cu124
 
-say "3/7 repository and Python packages"
+say "3/8 repository and Python packages"
 [ -d "$REPO/.git" ] || git clone -q https://github.com/KunalChavan245/3D-scene-reconstruction-from-few-images.git "$REPO"
 git -C "$REPO" pull -q --ff-only || true
 git -C "$REPO" log --oneline -1
 python -m pip install -q -e "$REPO" ninja lpips opencv-python-headless transformers einops safetensors huggingface_hub
 python -c "import vggt" 2>/dev/null || python -m pip install -q --no-deps git+https://github.com/facebookresearch/vggt
 
-say "4/7 CUDA compiler matching PyTorch's CUDA version"
+say "4/8 CUDA compiler matching PyTorch's CUDA version"
 CU=$(python -c "import torch; print(torch.version.cuda)")
 if [ -x "/usr/local/cuda-$CU/bin/nvcc" ]; then
   echo "found /usr/local/cuda-$CU/bin/nvcc"
@@ -60,7 +61,7 @@ fi
 nvcc --version | tail -1
 python -c "import torch, gsplat; print('torch', torch.__version__, 'CUDA', torch.version.cuda, '|', torch.cuda.device_count(), 'x', torch.cuda.get_device_name(0), '| gsplat', gsplat.__version__)"
 
-say "5/7 LLFF data"
+say "5/8 LLFF data"
 if [ ! -d "$BASE/llff/fern" ]; then
   (cd "$BASE" && python - <<'EOF'
 import os, urllib.request, zipfile
@@ -74,7 +75,7 @@ mkdir -p "$REPO/data"
 [ -e "$REPO/data/llff" ] || ln -s "$BASE/llff" "$REPO/data/llff"
 ls "$REPO/data/llff/"
 
-say "6/7 compile gsplat once (about 5 minutes the first time)"
+say "6/8 compile gsplat once (about 5 minutes the first time)"
 (cd "$REPO" && python - <<'EOF'
 import torch
 from gsplat import rasterization
@@ -86,5 +87,15 @@ print("gsplat OK", tuple(out[0].shape))
 EOF
 )
 
-say "7/7 done"
+say "7/8 LPIPS weights (VGG16, 528 MB), downloaded once so the sweep processes do not race for them"
+CKPT=$HOME/.cache/torch/hub/checkpoints/vgg16-397923af.pth
+mkdir -p "$(dirname "$CKPT")"
+for attempt in 1 2 3; do
+  [ -f "$CKPT" ] && sha256sum "$CKPT" | grep -q '^397923af' && break
+  wget -c -q --show-progress -O "$CKPT" https://download.pytorch.org/models/vgg16-397923af.pth || true
+  sha256sum "$CKPT" | grep -q '^397923af' || { echo "bad or partial download, retrying"; [ "$attempt" = 2 ] && rm -f "$CKPT"; }
+done
+sha256sum "$CKPT" | grep -q '^397923af' && echo "VGG16 weights OK" || { echo "VGG16 download failed; run this script again"; exit 1; }
+
+say "8/8 done"
 echo "Setup finished. Run: source ~/.bashrc"

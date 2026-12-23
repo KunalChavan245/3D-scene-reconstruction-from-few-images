@@ -28,6 +28,8 @@ def collect(outputs_root: str | Path) -> list[dict]:
             "pose": cfg["pose_source"],
             "prior": cfg["depth_prior"],
             "seed": cfg["seed"],
+            "init": res["diagnostics"].get("init", cfg.get("init")),
+            "pose_refined": res.get("pose_refined"),
             "n_gaussians": res["stats"]["n_gaussians"],
             "psnr_before_refine": res["metrics"].get("psnr_before_refine"),
         }
@@ -166,12 +168,43 @@ def pose_error_table(rows: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def leakage_control_table(all_rows: list[dict]) -> str:
+    """Separate the pose source from the initialisation and the test-pose refinement.
+
+    Compares, on the scenes where all three exist and without a depth prior:
+    COLMAP poses + sparse SfM init, COLMAP poses + the VGGT point cloud (control run
+    ``init-prior``), and VGGT poses + the VGGT point cloud. Each with and without
+    test-pose refinement.
+    """
+    variants = [("COLMAP poses, SfM init", "colmap", ""), ("COLMAP poses, VGGT init", "colmap", "init-prior"),
+                ("VGGT poses, VGGT init", "vggt", "")]
+    lines = ["| Dataset | Views | Setting | PSNR, test poses refined | PSNR, not refined | Scenes |",
+             "|---|---|---|---|---|---|"]
+    rows = [r for r in all_rows if r["prior"] == "none"]
+    for d, n in sorted({(r["dataset"], r["n_views"]) for r in rows}):
+        per = {}
+        for label, pose, tag in variants:
+            grp = [r for r in rows if (r["dataset"], r["n_views"], r["pose"], r["tag"]) == (d, n, pose, tag)]
+            per[label] = {s: grp_s for s, grp_s in group(grp, ("scene",)).items()}
+        common = set.intersection(*(set(v) for v in per.values())) if per else set()
+        if not common:
+            continue
+        for label, _, _ in variants:
+            ref = _avg([_avg([r["psnr"] for r in per[label][s] if r["pose_refined"]]) for s in common])
+            raw = _avg([_avg([r["psnr_before_refine"] if r["pose_refined"] else r["psnr"] for r in per[label][s]])
+                        for s in common])
+            lines.append(f"| {d} | {n} | {label} | {_fmt(ref)} | {_fmt(raw)} | {len(common)} |")
+    return "\n".join(lines)
+
+
 def report(rows: list[dict]) -> str:
+    all_rows = rows
     rows = [r for r in rows if not r.get("tag")]  # ablation runs are tabulated separately
     parts = [
         "# Results", f"{len(rows)} runs.",
         "## Main table", main_table(rows),
-        "## Pose leakage: full-view COLMAP poses vs honest poses", leakage_table(rows),
+        "## Pose leakage: full-view COLMAP poses vs honest poses (test poses refined in both)", leakage_table(rows),
+        "## Pose leakage controls: pose source vs initialisation vs refinement", leakage_control_table(all_rows),
         "## Where does a prior help or hurt? (by scene type)", scene_type_table(rows),
         "## Per-scene gain of each prior", per_scene_table(rows),
         "## Honest pose accuracy (estimated training poses vs full-view COLMAP)", pose_error_table(rows),

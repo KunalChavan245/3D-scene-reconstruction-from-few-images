@@ -96,7 +96,7 @@ class ExperimentConfig:
     init_conf_q: float = 0.3
     sfm_min_views: int = 2
     # evaluation
-    test_pose_refine: str = "auto"  # auto | on | off
+    test_pose_refine: str = "auto"  # auto (= on, for every pose source) | on | off
     pose_refine_steps: int = 200
     pose_refine_lr: float = 2e-3
     with_lpips: bool = True
@@ -111,7 +111,9 @@ class ExperimentConfig:
     keep_checkpoint: bool = False  # keep checkpoint.pt after results.json is written
 
     def run_name(self) -> str:
-        return f"pose-{self.pose_source}_prior-{self.depth_prior}_{self.n_views}v_seed{self.seed}"
+        name = f"pose-{self.pose_source}_prior-{self.depth_prior}_{self.n_views}v_seed{self.seed}"
+        # A non-default initialisation is a control run; its name says so (and keeps it out of the main tables).
+        return name + (f"_init-{self.init}" if self.init != "auto" else "")
 
 
 @dataclass
@@ -204,12 +206,12 @@ def build_protocol(scene: SceneData, split: dict, cfg: ExperimentConfig, prior_d
         raise ValueError(f"unknown pose_source {cfg.pose_source!r}; choose from {POSE_SOURCES}")
     if cfg.depth_prior not in DEPTH_PRIORS:
         raise ValueError(f"unknown depth_prior {cfg.depth_prior!r}; choose from {DEPTH_PRIORS}")
-    if cfg.pose_source == "vggt" or cfg.depth_prior in MULTIVIEW_PRIORS:
+    init = resolve_init(cfg)
+    if cfg.pose_source == "vggt" or cfg.depth_prior in MULTIVIEW_PRIORS or init == "prior":
         if prior_dir is None:
-            raise ValueError("a prior directory is required for pose_source=vggt or a vggt depth prior")
+            raise ValueError("a prior directory is required for pose_source=vggt, a vggt depth prior or init=prior")
         mv = load_mv_prior(mv_prior_path(prior_dir, len(tr)), expected_names=train_names)
 
-    init = resolve_init(cfg)
     if cfg.pose_source == "colmap":
         K_tr, w2c_tr = scene.K[tr], scene.w2c[tr]
         K_te, w2c_te = scene.K[te], scene.w2c[te]
@@ -221,6 +223,12 @@ def build_protocol(scene: SceneData, split: dict, cfg: ExperimentConfig, prior_d
             diag["sfm_points_total"] = int(len(scene.points))
         elif init == "random":
             xyz, rgb = random_points_in_bounds(scene.points, cfg.n_random_points, cfg.seed)
+        elif init == "prior":
+            # Control for the pose-leakage comparison: the same VGGT point cloud the honest protocol
+            # starts from, moved into the COLMAP frame with the Sim(3) between the training cameras.
+            xyz, rgb = points_from_prior(mv, scene.images[tr], cfg)
+            s, R, t = align_cameras_sim3(invert_se3(mv.w2c), invert_se3(scene.w2c[tr]))
+            xyz = s * xyz @ R.T + t
         else:
             raise ValueError(f"init={init!r} is not available with COLMAP poses")
     elif cfg.pose_source == "vggt":
@@ -548,8 +556,13 @@ def _save_png(path: Path, img: torch.Tensor) -> None:
 
 
 def resolve_test_refine(cfg: ExperimentConfig) -> bool:
+    """Refine test poses for every pose source by default, so both protocols are scored the same way.
+
+    The score before refinement is stored too (``psnr_before_refine``); for COLMAP poses
+    that is the usual number in the literature.
+    """
     if cfg.test_pose_refine == "auto":
-        return cfg.pose_source == "vggt"
+        return True
     return cfg.test_pose_refine == "on"
 
 

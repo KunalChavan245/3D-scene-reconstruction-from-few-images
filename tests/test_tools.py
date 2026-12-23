@@ -90,6 +90,26 @@ def test_leakage_control_table(tmp_path):
     assert "| llff | 3 | none | 20.00 | 18.00 | +2.00 |" in text  # the control run stays out of the main tables
 
 
+def test_matched_init_prior_table(tmp_path):
+    # (pose, prior, tag, psnr per scene), made up
+    for scene, bump in (("fern", 0.0), ("room", 2.0)):
+        for pose, prior, tag, psnr in [("colmap", "none", "init-prior", 20.0), ("colmap", "mono", "init-prior", 21.0),
+                                       ("colmap", "mono", "", 30.0), ("vggt", "none", "", 18.0),
+                                       ("vggt", "vggt_conf", "", 18.5)]:
+            run = f"pose-{pose}_prior-{prior}_3v_seed0" + (f"_{tag}" if tag else "")
+            d = tmp_path / "outputs" / "llff" / scene / run
+            d.mkdir(parents=True)
+            d.joinpath("results.json").write_text(json.dumps({
+                "scene": scene, "config": {"n_views": 3, "pose_source": pose, "depth_prior": prior, "seed": 0},
+                "stats": {"n_gaussians": 10}, "pose_refined": True, "diagnostics": {},
+                "metrics": {"psnr": psnr + bump, "ssim": 0.5, "lpips": 0.3, "psnr_before_refine": psnr}}))
+    text = report(collect(tmp_path / "outputs"))
+    assert "| llff | 3 | COLMAP poses, VGGT init | none | 21.00 ± 0.00 | 0.500 ± 0.000 | 0.300 ± 0.000 | — | 2 | 1 |" in text
+    assert "| llff | 3 | COLMAP poses, VGGT init | mono | 22.00 ± 0.00 | 0.500 ± 0.000 | 0.300 ± 0.000 | +1.00 | 2 | 1 |" in text
+    assert "| llff | 3 | VGGT poses, VGGT init | vggt_conf | 19.50 ± 0.00 | 0.500 ± 0.000 | 0.300 ± 0.000 | +0.50 | 2 | 1 |" in text
+    assert "| llff | 3 | colmap | mono | 31.00 ± 0.00 |" in text  # the untagged run stays in the main table
+
+
 def _export_colmap(scene, root):
     (root / "images").mkdir(parents=True)
     (root / "sparse" / "0").mkdir(parents=True)
@@ -157,11 +177,22 @@ def test_scripts_end_to_end_on_a_colmap_export(tmp_path):
                "--test-pose-refine", "off", *fast)
     assert "rerun pose-colmap_prior-none_3v_seed0" in out and "2 run now" in out
     assert (work / "outputs/llff/fern/pose-colmap_prior-none_3v_seed0_init-prior/results.json").exists()
+    # prior cells under COLMAP poses with the VGGT init (matched-initialisation follow-up)
+    out = _run("run_sweep.py", *common, "--views", 3, "--seeds", 0, "--cells", "colmap:mono:prior",
+               "colmap:vggt:prior", "colmap:vggt_conf:prior", "--test-pose-refine", "off", *fast)
+    assert "3 run now, 0 failed" in out
+    for prior, conf_mode in (("mono", None), ("vggt", "none"), ("vggt_conf", "soft")):
+        res = json.loads((work / f"outputs/llff/fern/pose-colmap_prior-{prior}_3v_seed0_init-prior/results.json").read_text())
+        assert res["diagnostics"]["init"] == "prior"
+        if conf_mode:
+            assert res["diagnostics"]["conf_mode_used"] == conf_mode
+            assert res["diagnostics"]["depth_align_used"] == "scale_shift"
     plain = json.loads((work / "outputs/llff/fern" / runs[2] / "results.json").read_text())
     conf = json.loads((work / "outputs/llff/fern" / runs[3] / "results.json").read_text())
     assert plain["diagnostics"]["conf_mode_used"] == "none" and conf["diagnostics"]["conf_mode_used"] == "soft"
     table = _run("aggregate.py", "--work-root", work, "--out", work / "results")
     assert "## Main table" in table and (work / "results/results.csv").exists()
+    assert "| llff | 3 | COLMAP poses, VGGT init | vggt_conf |" in table
 
 
 def test_eval_saved_reports_train_and_test(tmp_path):

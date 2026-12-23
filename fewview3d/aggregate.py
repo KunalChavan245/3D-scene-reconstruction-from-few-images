@@ -197,6 +197,33 @@ def leakage_control_table(all_rows: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def matched_init_prior_table(all_rows: list[dict]) -> str:
+    """Gain of each depth prior when both pose sources start from the same VGGT point cloud.
+
+    Under COLMAP poses the main table starts from sparse SfM points, under VGGT poses from
+    the dense VGGT cloud, so their prior gains mix the prior with the initialisation. This
+    table uses the control runs (COLMAP poses, ``init-prior``) instead. ΔPSNR is averaged
+    over the scenes that have both the prior and the no-prior run.
+    """
+    variants = [("COLMAP poses, VGGT init", "colmap", "init-prior"), ("VGGT poses, VGGT init", "vggt", "")]
+    order = {p: i for i, p in enumerate(("none", "mono", "vggt", "vggt_conf"))}
+    lines = ["| Dataset | Views | Setting | Depth prior | PSNR ↑ | SSIM ↑ | LPIPS ↓ | ΔPSNR vs no prior | Scenes | Seeds |",
+             "|---|---|---|---|---|---|---|---|---|---|"]
+    for d, n in sorted({(r["dataset"], r["n_views"]) for r in all_rows}):
+        for label, pose, tag in variants:
+            sel = [r for r in all_rows if (r["dataset"], r["n_views"], r["pose"], r["tag"]) == (d, n, pose, tag)]
+            by_prior = group(sel, ("prior",))
+            base = {s: _avg([r["psnr"] for r in g]) for (s,), g in group(by_prior.get(("none",), []), ("scene",)).items()}
+            for (prior,), grp in sorted(by_prior.items(), key=lambda kv: order.get(kv[0][0], 99)):
+                cells = [_fmt(*seed_mean_std(grp, m)[:2], digits=2 if m == "psnr" else 3) for m in METRICS]
+                per = {s: _avg([r["psnr"] for r in g]) for (s,), g in group(grp, ("scene",)).items()}
+                common = [s for s in per if s in base and per[s] is not None and base[s] is not None]
+                delta = "—" if prior == "none" else (f"{_avg([per[s] - base[s] for s in common]):+.2f}" if common else "n/a")
+                lines.append(f"| {d} | {n} | {label} | {prior} | " + " | ".join(cells)
+                             + f" | {delta} | {len(per)} | {seed_mean_std(grp, 'psnr')[2]} |")
+    return "\n".join(lines)
+
+
 def report(rows: list[dict]) -> str:
     all_rows = rows
     rows = [r for r in rows if not r.get("tag")]  # ablation runs are tabulated separately
@@ -205,6 +232,8 @@ def report(rows: list[dict]) -> str:
         "## Main table", main_table(rows),
         "## Pose leakage: full-view COLMAP poses vs honest poses (test poses refined in both)", leakage_table(rows),
         "## Pose leakage controls: pose source vs initialisation vs refinement", leakage_control_table(all_rows),
+        "## Depth priors with matched initialisation (both pose sources start from the VGGT point cloud)",
+        matched_init_prior_table(all_rows),
         "## Where does a prior help or hurt? (by scene type)", scene_type_table(rows),
         "## Per-scene gain of each prior", per_scene_table(rows),
         "## Honest pose accuracy (estimated training poses vs full-view COLMAP)", pose_error_table(rows),

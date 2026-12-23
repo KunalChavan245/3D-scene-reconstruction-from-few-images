@@ -46,6 +46,10 @@ One entry per working session: what was run, the exact command, the result, and 
   - `run_sweep.py` reruns a finished run whose refinement setting differs from the current one, so COLMAP runs scored the old way are redone.
 - Dropped `colmap:vggt` (plain multi-view depth under COLMAP poses) to save about 3 GPU hours; the plain-vs-confidence comparison is made under honest poses. Plan: 192 runs, about 30 GPU hours, 4 Kaggle sessions.
 
+## 2026-12-23: Milestone C moved to a rented machine
+
+- kunal is renting 4× RTX A6000 on RunPod to run all 192 Milestone C runs from scratch on one machine (same hardware and priors for every run). `run_sweep.py` gained `--shard i --num-shards N` (shard i takes every N-th run), used as 8 processes, 2 per GPU. Steps: [RENTED_GPU_MILESTONE_C.md](RENTED_GPU_MILESTONE_C.md). The Kaggle session 1 runs serve only as a cross-check (T4 vs A6000).
+
 ## Next
 
 Milestone C on Kaggle: the remaining seven cells at 3 views, 8 scenes, 3 seeds ([KAGGLE_MILESTONE_C.md](KAGGLE_MILESTONE_C.md)).

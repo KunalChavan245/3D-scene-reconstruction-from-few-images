@@ -10,6 +10,12 @@ continues from its checkpoint.pt, so the sweep can be interrupted and resumed,
 which matters on Kaggle/Colab session limits. Keep --work-root on persistent storage.
 With --time-budget-hours, no new run starts once that much time has passed; rerun
 the same command in a new session to continue.
+
+To use several GPUs (or several processes on one large GPU), start one process per
+shard with the same arguments plus --shard i --num-shards N, each with its own
+CUDA_VISIBLE_DEVICES. Shard i takes every N-th run of the job list, so shards never
+touch the same run directory, and they share --work-root, so the results end up in
+one place.
 """
 
 import argparse
@@ -64,9 +70,13 @@ def main():
     p.add_argument("--seeds", type=int, nargs="*", default=[0, 1, 2])
     p.add_argument("--cells", nargs="*", default=None, help="subset of the grid, in run order, e.g. vggt:none vggt:vggt_conf")
     p.add_argument("--tag", default="")
+    p.add_argument("--shard", type=int, default=0, help="this process's shard, 0 .. num-shards - 1")
+    p.add_argument("--num-shards", type=int, default=1, help="split the runs across this many processes")
     p.add_argument("--time-budget-hours", type=float, default=0.0,
                    help="start no new run after this many hours (0 = no limit)")
     args = p.parse_args()
+    if not 0 <= args.shard < args.num_shards:
+        raise SystemExit("--shard must be between 0 and --num-shards - 1")
     t_start = time.time()
     views = args.views if args.views is not None else DATASETS[args.dataset]["views"]
     grid = parse_cells(args.cells)
@@ -79,6 +89,7 @@ def main():
 
     jobs = [(pose, prior, init, name, n, seed)
             for pose, prior, init in grid for name in scenes for n in views for seed in args.seeds]
+    jobs = jobs[args.shard::args.num_shards]
     failures, done, skipped, ran = [], 0, 0, 0
     for k, (pose, prior, init, name, n, seed) in enumerate(jobs):
         cfg = config_from_args(args, pose_source=pose, depth_prior=prior, init=init or args.init, n_views=n, seed=seed)

@@ -22,6 +22,21 @@ One entry per working session: what was run, the exact command, the result, and 
 - Rerun (kunal, Kaggle T4, same command plus `--tag fix1`, fresh start, no resume): **PSNR 25.74, SSIM 0.858, LPIPS 0.135**, 952,609 Gaussians, final rgb loss 0.014. That is +5.5 dB over the first run and in line with published full-view LLFF fern numbers (NeRF reports about 25 dB). Milestone A passed; the GPU path is validated.
 - The two fixes changed together, so their separate shares are not measured. A CPU reproduction with fern's camera (k1 = 0.01975) put about 1% of pixels pure black and 1% darkened under the old loader.
 
+## 2026-12-23: Milestone B done (vanilla 3DGS, leaky protocol, LLFF 3/6/9 views)
+
+- kunal ran `run_sweep.py --views 3 6 9 --seeds 0 1 2 --cells colmap:none` on a Kaggle T4: 72 runs, about 6 to 8 minutes each.
+- PSNR 15.53 ± 0.20 (3 views), 20.11 ± 0.19 (6 views), 22.07 ± 0.16 (9 views). Full tables and per-scene numbers: [results/2026-12-23_milestone_b_llff.md](results/2026-12-23_milestone_b_llff.md).
+- Room is the one scene where 9 views score below 6 views (22.15 vs 22.86) and whose seeds spread most (3 views: 12.02 / 14.91 / 12.18). The note in the results file explains why this reads as split geometry plus optimisation variance rather than a bug.
+
+## 2026-12-23: Milestone C prepared (code only, no new results)
+
+- The grid now has eight cells: poses {colmap, vggt} × prior {none, mono, vggt, vggt_conf}. `vggt` is VGGT multi-view depth with every pixel weighted equally; `vggt_conf` weights it by VGGT's confidence (`--conf-mode`). Before this change `vggt` always used the confidence, so the plain multi-view prior could not be separated from the weighting.
+- Depth losses now ignore pixels the render does not cover (alpha below `--depth-min-alpha`, 0.5). There the alpha-normalised depth is 0, its inverse is huge, and the Pearson loss would be dominated by empty pixels early in training.
+- `run_sweep.py` runs cell by cell (so a stopped session leaves whole cells done), takes `--time-budget-hours`, and prints a summary. `estimate_vggt.py` and `precompute_mono_depth.py` keep priors that already exist, so a sweep over several Kaggle sessions uses one set of priors. `--no-save-gaussians` keeps the output small.
+- Kaggle cells: [KAGGLE_MILESTONE_C.md](KAGGLE_MILESTONE_C.md).
+- VGGT-Omega (Wang et al., arXiv 2605.15195, May 2026; repo facebookresearch/vggt-omega) is VGGT's successor: about 1B parameters, cameras plus depth plus depth confidence, checkpoints at 512, 416 (the September 2026 retrain the authors name as the benchmarking reference) and 256. Weights need an access request on Hugging Face (automated approval). Its README reports 6.0 to 6.7 GB peak GPU memory for 1 to 10 frames at 624 × 416 on an A100, so 3 to 9 LLFF views should fit on a 16 GB T4. Plan: keep VGGT-1B as the main pose and depth source (its depth confidence is what `vggt_conf` is built on, and it is the model the related work uses), and add VGGT-Omega later as a second honest pose/depth source, to show the findings do not hinge on one model. Not implemented yet; its API differs (`vggt_omega.models.VGGTOmega`, `encoding_to_camera`).
+- Checked on CPU: VGGT's real model code (random weights; the checkpoint can't be downloaded in the sandbox) through `run_vggt` returns the expected shapes; the Depth Anything pipeline path through `predict_disparity` works with a tiny random model on transformers 5.27. 59 CPU tests pass. The real checkpoints have still never run here.
+
 ## Next
 
-Milestone B in `docs/RUNNING_ON_GPU.md`: vanilla 3DGS at 3/6/9 views on all LLFF scenes (leaky protocol), 3 seeds.
+Milestone C on Kaggle: the remaining seven cells at 3 views, 8 scenes, 3 seeds ([KAGGLE_MILESTONE_C.md](KAGGLE_MILESTONE_C.md)).

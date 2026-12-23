@@ -48,7 +48,7 @@ One entry per working session: what was run, the exact command, the result, and 
 
 ## 2026-12-23: Milestone C moved to a rented machine
 
-- kunal is renting 4× RTX A6000 on GPU.ai to run all 192 Milestone C runs from scratch on one machine (same hardware and priors for every run). `run_sweep.py` gained `--shard i --num-shards N` (shard i takes every N-th run), used as 8 processes, 2 per GPU. Steps: [RENTED_GPU_MILESTONE_C.md](RENTED_GPU_MILESTONE_C.md). The Kaggle session 1 runs serve only as a cross-check (T4 vs A6000).
+- kunal is renting 8× RTX 4090 (GPU.ai community container) to run all 192 Milestone C runs from scratch on one machine (same hardware and priors for every run). `run_sweep.py` gained `--shard i --num-shards N` (shard i takes every N-th run), used as 2 processes per GPU. Steps: [RENTED_GPU_MILESTONE_C.md](RENTED_GPU_MILESTONE_C.md). The Kaggle session 1 runs serve only as a cross-check (T4 vs 4090).
 
 ## Next
 

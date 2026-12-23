@@ -1,16 +1,18 @@
-# Milestone C on a rented 4-GPU machine (GPU.ai, 4× RTX A6000)
+# Milestone C on a rented multi-GPU machine (GPU.ai, 8× RTX 4090)
 
-All 192 Milestone C runs from scratch on one rented machine, split across its 4 GPUs. Every run uses the same hardware and one set of priors, so the tables are consistent. A Kaggle run of the same cells, if any, is only a cross-check.
+All 192 Milestone C runs from scratch on one rented machine, split across its GPUs. Every run uses the same hardware and one set of priors, so the tables are consistent. A Kaggle run of the same cells, if any, is only a cross-check.
 
 ## 1. Which machine
 
-On GPU.ai: **On-Demand GPU Cloud → Machine with SSH**, **4 GPUs, RTX A6000** (48 GB each, about $2.21/hour), any region with availability, the **PyTorch** image (PyTorch 2.5, CUDA 12.4), disk **about 100 GB** (the data, models and results need about 20 GB). The browser *PyTorch Cloud IDE* has only one GPU and stops itself when idle, so it is not suitable. Add credit first: the whole run needs roughly $10 to $15.
+On GPU.ai: **On-Demand GPU Cloud → Featured Community → 8× RTX 4090, Community Container** (about $0.40 per GPU per hour, $3.20/hour for the machine), a US region, the **PyTorch** image (PyTorch 2.5, CUDA 12.4), disk **about 100 GB** (the data, models and results need about 20 GB). Fallback if it is gone: **8× RTX 3090** ($0.18/GPU/hr, Ampere, about 1.5 to 2 times slower per run). 4× or 8× RTX A6000 works too, with the same steps. The browser *PyTorch Cloud IDE* has only one GPU and stops itself when idle, so it is not suitable.
 
-The runs are independent, so the sweep is split into 8 shards, two processes per GPU. Each run needs only a few GB of GPU memory, and on these small images (504 × 378) one process does not keep a GPU busy.
+The runs are independent, so the sweep is split into shards, **two processes per GPU** (16 on 8 GPUs). One run needs roughly 2 to 4 GB of GPU memory (about 0.5 million Gaussians with their optimiser state, the LPIPS network and CUDA's own overhead), so two fit easily in 24 GB; on these small images (504 × 378) one process does not keep a GPU busy.
 
-Time is an estimate, not a measurement: a T4 took about 9.7 minutes per run; an A6000 should be roughly 2 to 3 times faster per run, which puts 192 runs on 8 processes at about **3 to 5 hours, about $7 to $11**, plus about 25 minutes of setup. Step 7 shows how to check the real speed after the first runs.
+Time is an estimate, not a measurement: a T4 took about 9.7 minutes per run; a 4090 should be roughly 3 to 4 times faster per run. 192 runs on 16 processes: about **1.5 to 2.5 hours plus about 25 minutes of setup, roughly $6 to $10**. Step 7 shows how to check the real speed after the first runs. Add credit before you start (about $15 leaves a margin).
 
-Avoid the Blackwell cards (RTX PRO 6000, RTX 5090, B200, B300): gsplat compiles its CUDA code on first use, and new architectures need a recent CUDA and PyTorch, which may not match.
+Avoid the Blackwell cards (RTX PRO 5000/6000, RTX 5090, B200, B300): gsplat compiles its CUDA code on first use, and new architectures need a recent CUDA and PyTorch, which may not match.
+
+**Community container:** the machine runs on someone else's hardware and can disappear, and its disk is gone once it stops. Download the results as soon as they are done (step 8), and if the machine vanishes mid-run, start a new one and run the guide again (finished runs on the lost machine are lost). You are normally root inside the container, so no `sudo` is needed; the console shows the SSH address and port to use.
 
 All commands from step 2 on go into the machine's terminal over SSH (next section). Everything lives under `~/mc`, so it works whatever the provider's folder layout is.
 
@@ -33,7 +35,7 @@ Windows 10 and 11 have SSH built in. Open **PowerShell** (Start menu → type `P
    ```
    (leave out `-p PORT` if no port is shown). Type `yes` the first time. You are in when the prompt changes to the machine's name.
 
-If the connection drops, run the same `ssh` line again. The 8 sweep processes in step 6 keep running without you. A setup step that was interrupted (steps 2 to 5) can simply be run again; it reuses what is already done.
+If the connection drops, run the same `ssh` line again. The sweep processes in step 6 keep running without you. A setup step that was interrupted (steps 2 to 5) can simply be run again; it reuses what is already done.
 
 ## 2. Install (about 5 minutes)
 
@@ -48,7 +50,7 @@ python -c "import torch, gsplat; print(torch.__version__, 'CUDA', torch.version.
 which nvcc && nvcc --version | tail -1
 ```
 
-The Python line should print the PyTorch version, its CUDA version, `4`, `NVIDIA RTX A6000` and gsplat `1.5.3`. The `git log` line should show the merge of PR 6.
+The Python line should print the PyTorch version, its CUDA version, the number of GPUs (`8`), the GPU name (for example `NVIDIA GeForce RTX 4090`) and gsplat `1.5.3`. The `git log` line should show the merge of PR 6.
 
 **If `which nvcc` prints nothing** (the CUDA compiler is missing; gsplat needs it once to build its kernels), install the compiler that matches PyTorch's CUDA version, then check again:
 
@@ -78,7 +80,7 @@ Expect: `fern flower fortress horns leaves orchids room trex` (plus a readme fil
 
 ## 4. Compile gsplat once (about 5 minutes)
 
-So that 8 processes do not all compile at the same time:
+So that the sweep processes do not all compile at the same time:
 
 ```bash
 cd $BASE/repo && python -c "
@@ -103,38 +105,39 @@ python scripts/estimate_vggt.py --dataset llff --views 3 --work-root $BASE/run1 
 python scripts/precompute_mono_depth.py --dataset llff --views 3 --work-root $BASE/run1
 ```
 
-## 6. Start the 8 sweep processes
+## 6. Start the sweep processes (two per GPU)
 
-Two shards per GPU. `nohup` keeps them running when the SSH connection closes or drops.
+`nohup` keeps them running when the SSH connection closes or drops.
 
 ```bash
 cd $BASE/repo && mkdir -p $BASE/logs
+NGPU=$(nvidia-smi -L | wc -l); NSHARD=$((2 * NGPU)); echo "$NGPU GPUs, $NSHARD shards"
 CELLS="vggt:none vggt:vggt_conf colmap:none colmap:none:prior colmap:vggt_conf vggt:mono colmap:mono vggt:vggt"
-for i in 0 1 2 3 4 5 6 7; do
-  CUDA_VISIBLE_DEVICES=$((i % 4)) nohup python scripts/run_sweep.py --dataset llff --views 3 --seeds 0 1 2 \
-    --cells $CELLS --work-root $BASE/run1 --no-save-gaussians --shard $i --num-shards 8 \
+for i in $(seq 0 $((NSHARD - 1))); do
+  CUDA_VISIBLE_DEVICES=$((i % NGPU)) nohup python scripts/run_sweep.py --dataset llff --views 3 --seeds 0 1 2 \
+    --cells $CELLS --work-root $BASE/run1 --no-save-gaussians --shard $i --num-shards $NSHARD \
     > $BASE/logs/shard$i.log 2>&1 &
 done
 sleep 60; nvidia-smi
 ```
 
-`nvidia-smi` should show two python processes on each of the 4 GPUs.
+`nvidia-smi` should show two python processes on each GPU.
 
 ## 7. Check progress
 
 ```bash
-grep -h "took" $BASE/logs/shard*.log | tail -n 8      # minutes per run
+grep -h "took" $BASE/logs/shard*.log | tail -n 16     # minutes per run
 ls $BASE/run1/outputs/llff/*/*/results.json 2>/dev/null | wc -l    # finished runs, out of 192
 grep -l Traceback $BASE/logs/shard*.log               # any shard with an error
 ```
 
-After the first 15 to 20 minutes, send back the "took" lines; they give the real finish time. If a shard prints a Traceback, send its log. Each shard ends with a `sweep:` summary line.
+After the first 15 to 20 minutes, send back the "took" lines; they give the real finish time. If a shard prints a Traceback, send its log. Each shard ends with a `sweep:` summary line. If `nvidia-smi` shows the GPUs well below 100% busy, that is expected for small images; do not start extra processes on top, as they would take runs another shard already owns.
 
-If a process dies, start that shard again with the same loop restricted to its number (for example `for i in 3; do ...`); it skips finished runs and continues.
+If a process dies, start that shard again: run the three lines that set `NGPU`, `NSHARD` and `CELLS`, then the loop with `for i in 3; do` (the shard's number) instead of `for i in $(seq ...)`. It skips finished runs and continues.
 
 ## 8. Tables and download
 
-When all 8 logs end with a `sweep:` line and the count is 192:
+When every log ends with a `sweep:` line and the count is 192:
 
 ```bash
 cd $BASE/repo

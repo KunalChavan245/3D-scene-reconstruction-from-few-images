@@ -4,11 +4,13 @@ All 192 Milestone C runs from scratch on one rented machine, split across its GP
 
 ## Which machine
 
-**4× RTX A6000 (48 GB each), about $2.21/hour.** The runs are independent, so the sweep is split into shards, two processes per GPU (8 in total). Each run needs only a few GB of GPU memory, and on these small images (504 × 378) one process does not keep a GPU busy, so two per GPU should get more done.
+**Cheapest and fastest: 4 separate RTX 4090 pods (community cloud, about $0.37/hour each), 2 processes per pod.** For 3D Gaussian splatting on small images a 4090 is fast (high clock speed; often on par with or faster than an A100 for this kind of work), it is an Ada card, so gsplat's CUDA build is not a risk, and four of them cost about $1.50/hour together. The 192 runs are split into 8 shards, 2 per pod, and the results are merged at the end ([section 10](#10-variant-4-separate-rtx-4090-pods)).
 
-Time is an estimate, not a measurement: a T4 took about 9.7 minutes per run; an A6000 should be roughly 2 to 3 times faster per run, which puts 192 runs on 8 processes at about **3 to 5 hours, about $7 to $11**. Step 7 shows how to check the real speed after the first runs.
+Estimate, not a measurement: about 2.5 to 3.5 minutes per run on a 4090 (a T4 took about 9.7), so about 2 to 3 hours per pod including about 25 minutes of setup, roughly **$3 to $6 in total**. Step 7 shows how to check the real speed after the first runs.
 
-Avoid the Blackwell cards (RTX PRO 6000, RTX 5090, B200, B300) for this: gsplat compiles its CUDA code on first use, and new architectures need a recent CUDA and PyTorch, which may not match. 8× A100 would be faster but costs about 5 times more per hour; a single RTX 4090 ($0.37/hour) is cheapest, but it would likely take 6 to 10 hours.
+Alternative, one machine, less copying: **4× RTX A6000 (about $2.21/hour)**, steps 1 to 9 as written, about 3 to 5 hours (A6000 is the older Ampere generation, slower per run than a 4090). If RunPod offers a single pod with 2× or 4× RTX 4090, that is the best of both: follow steps 1 to 9 and change the 4s in step 6 to the number of GPUs.
+
+Avoid the Blackwell cards (RTX PRO 6000, RTX 5090, B200, B300): gsplat compiles its CUDA code on first use, and new architectures need a recent CUDA and PyTorch, which may not match.
 
 ## 1. Start the machine
 
@@ -120,3 +122,52 @@ In Jupyter Lab's file browser (left panel, `/workspace`), right-click `milestone
 ## 9. Stop paying
 
 After the download, go to *Pods* and **Terminate** the pod. *Stop* alone keeps billing for the disk.
+
+## 10. Variant: 4 separate RTX 4090 pods
+
+Each pod runs 2 of the 8 shards. Number the pods 0, 1, 2, 3 and keep a note of which is which.
+
+**On every pod:**
+
+1. Deploy a **1× RTX 4090** pod (community cloud) with the same template and disk sizes as step 1, and open a terminal in Jupyter Lab.
+2. Run steps 2, 3, 4 and 5 unchanged. Each pod computes the priors itself from the same 3 training views with the same software and GPU model.
+3. Check that all pods got the same priors. Run this on each pod and compare the printed code across the 4 pods:
+   ```bash
+   cd /workspace/repo && python -c "
+   import glob, hashlib, numpy as np
+   h = hashlib.md5()
+   for f in sorted(glob.glob('/workspace/run1/priors/llff/*/vggt_3views.npz')):
+       d = np.load(f); [h.update(np.ascontiguousarray(d[k]).tobytes()) for k in ('w2c', 'K', 'depth', 'conf')]
+   print('prior check', h.hexdigest()[:12])"
+   ```
+   If the codes differ, send them; the runs can still go ahead (the differences would be floating-point noise), but it gets recorded.
+4. Start this pod's 2 shards. Set `POD` to the pod's number (0, 1, 2 or 3):
+   ```bash
+   POD=0
+   cd /workspace/repo && mkdir -p /workspace/logs
+   CELLS="vggt:none vggt:vggt_conf colmap:none colmap:none:prior colmap:vggt_conf vggt:mono colmap:mono vggt:vggt"
+   for i in $((2 * POD)) $((2 * POD + 1)); do
+     CUDA_VISIBLE_DEVICES=0 nohup python scripts/run_sweep.py --dataset llff --views 3 --seeds 0 1 2 \
+       --cells $CELLS --work-root /workspace/run1 --no-save-gaussians --shard $i --num-shards 8 \
+       > /workspace/logs/shard$i.log 2>&1 &
+   done
+   sleep 60; nvidia-smi
+   ```
+   Each pod has 48 runs to do. Check progress with step 7 (the count goes up to 48 per pod).
+5. When both logs on the pod end with a `sweep:` line, pack the results. The small zip holds only the numbers; the big one also has the renders:
+   ```bash
+   cd /workspace
+   zip -qr results_pod$POD.zip run1/outputs -i "*/results.json"
+   zip -qr full_pod$POD.zip logs vggt_pose_errors.txt run1/outputs -x "*.pt" "*.npy"
+   ls -lh results_pod$POD.zip full_pod$POD.zip
+   ```
+   Download both from the Jupyter file browser (right-click → *Download*), then **Terminate** that pod.
+
+**Merging:** send the four `results_pod*.zip` files back in the chat; they are small (a few hundred KB). They are unpacked into one folder and `aggregate.py` builds `RESULTS.md` from all 192 runs, with no GPU needed. To do it yourself on any machine with the repo installed:
+```bash
+mkdir merged && for z in results_pod*.zip; do unzip -qo $z -d merged; done
+python scripts/aggregate.py --work-root merged/run1 --out merged/results
+```
+The shards never write the same run folder, so nothing is overwritten.
+
+**If a pod drops or is taken away:** its finished runs are lost unless you downloaded them. Deploy a new 4090 pod, run steps 2 to 5 again, and start step 4 with the same `POD` number. To lose less, download `results_pod$POD.zip` now and then while it runs (rerun the first `zip` line; it is quick). A run that was half done when the pod died restarts from the beginning; finished runs in a downloaded zip don't need to be redone, but the simplest recovery is to rerun the whole pod's 2 shards.

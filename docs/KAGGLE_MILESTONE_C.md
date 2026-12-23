@@ -15,7 +15,7 @@ Kaggle's GPU quota is about 30 hours a week (your remaining quota is shown in th
 
 1. **No Hugging Face token is needed.** Both checkpoints, `facebook/VGGT-1B` (non-commercial licence, CC BY-NC 4.0) and `depth-anything/Depth-Anything-V2-Large-hf`, are public and not gated on Hugging Face (checked 23 Dec 2026). Only `VGGT-1B-Commercial` needs an access form, and it is not used here.
 2. **Notebook settings:** Accelerator *GPU T4 x2* (one GPU is used), *Internet on*.
-3. **Inputs** (*Add Input*): the LLFF dataset you used for Milestone B, and, if Milestone B was run with *Save & Run All*, that notebook's output. With it, the 24 colmap/none runs at 3 views are reused; without it they are rerun at the end (about 3 more hours).
+3. **Inputs** (*Add Input*): none needed for session 1 (Cell 2 downloads LLFF). If Milestone B was run with *Save & Run All*, you can add that notebook's output. With it, the 24 colmap/none runs at 3 views are reused; without it they are rerun at the end (about 3 more hours).
 
 ## The cells
 
@@ -35,14 +35,21 @@ Paste each block into its own cell, in this order.
 !python -c "import torch, gsplat; print(torch.__version__, torch.cuda.is_available(), torch.cuda.get_device_name(0), gsplat.__version__)"
 ```
 
-### Cell 2: find the LLFF data
+### Cell 2: get the LLFF data
+
+Uses an attached LLFF dataset if there is one, otherwise downloads `nerf_llff_data.zip` (as in Milestone B) into `/tmp`, outside `/kaggle/working`, so the images are not saved with the output.
 
 ```python
-import glob, os
+import glob, os, subprocess
 hits = sorted(glob.glob("/kaggle/input/**/fern/sparse/0", recursive=True))
-if not hits:
-    raise SystemExit("LLFF not found under /kaggle/input. Add the LLFF dataset as an input (Add Input), then rerun.")
-llff = os.path.dirname(os.path.dirname(os.path.dirname(hits[0])))
+if hits:
+    llff = os.path.dirname(os.path.dirname(os.path.dirname(hits[0])))
+else:
+    llff = "/tmp/llff"
+    if not os.path.exists(os.path.join(llff, "fern", "sparse", "0")):
+        subprocess.run("cd /tmp && wget -q https://huggingface.co/datasets/YouLiXiya/nerf/resolve/main/nerf_llff_data.zip "
+                       "&& unzip -q nerf_llff_data.zip && rm nerf_llff_data.zip && mv nerf_llff_data llff",
+                       shell=True, check=True)
 os.makedirs("data", exist_ok=True)
 if not os.path.exists("data/llff"):
     os.symlink(llff, "data/llff")

@@ -4,7 +4,7 @@ All 192 Milestone C runs from scratch on one rented machine, split across its 4 
 
 ## 1. Which machine
 
-On GPU.ai: **PyTorch Cloud IDE**, **4 GPUs, RTX A6000** (48 GB each, about $2.21/hour), any region with availability, **GPU.ai Certified Image**, disk **about 100 GB** (the data, models and results need about 20 GB).
+On GPU.ai: **On-Demand GPU Cloud → Machine with SSH**, **4 GPUs, RTX A6000** (48 GB each, about $2.21/hour), any region with availability, the **PyTorch** image (PyTorch 2.5, CUDA 12.4), disk **about 100 GB** (the data, models and results need about 20 GB). The browser *PyTorch Cloud IDE* has only one GPU and stops itself when idle, so it is not suitable. Add credit first: the whole run needs roughly $10 to $15.
 
 The runs are independent, so the sweep is split into 8 shards, two processes per GPU. Each run needs only a few GB of GPU memory, and on these small images (504 × 378) one process does not keep a GPU busy.
 
@@ -12,7 +12,28 @@ Time is an estimate, not a measurement: a T4 took about 9.7 minutes per run; an 
 
 Avoid the Blackwell cards (RTX PRO 6000, RTX 5090, B200, B300): gsplat compiles its CUDA code on first use, and new architectures need a recent CUDA and PyTorch, which may not match.
 
-All commands go into a terminal in the IDE (*Terminal → New Terminal*). Everything lives under `~/mc`, so it works whatever the provider's folder layout is.
+All commands from step 2 on go into the machine's terminal over SSH (next section). Everything lives under `~/mc`, so it works whatever the provider's folder layout is.
+
+## 1b. Connect from Windows over SSH (once, about 5 minutes)
+
+Windows 10 and 11 have SSH built in. Open **PowerShell** (Start menu → type `PowerShell`).
+
+1. Make a key pair (press Enter at every question):
+   ```powershell
+   ssh-keygen -t ed25519
+   ```
+2. Show the public key and copy the whole line it prints (starts with `ssh-ed25519`):
+   ```powershell
+   Get-Content $env:USERPROFILE\.ssh\id_ed25519.pub
+   ```
+3. In the GPU.ai console, add it as an SSH key (sidebar *Access* → SSH keys), **before** you create the machine, and select it when you create the machine.
+4. When the machine is running, the console shows how to connect: a user name, an address and maybe a port. Connect with:
+   ```powershell
+   ssh -p PORT USER@ADDRESS
+   ```
+   (leave out `-p PORT` if no port is shown). Type `yes` the first time. You are in when the prompt changes to the machine's name.
+
+If the connection drops, run the same `ssh` line again. The 8 sweep processes in step 6 keep running without you. A setup step that was interrupted (steps 2 to 5) can simply be run again; it reuses what is already done.
 
 ## 2. Install (about 5 minutes)
 
@@ -84,7 +105,7 @@ python scripts/precompute_mono_depth.py --dataset llff --views 3 --work-root $BA
 
 ## 6. Start the 8 sweep processes
 
-Two shards per GPU. `nohup` keeps them running if the browser tab closes.
+Two shards per GPU. `nohup` keeps them running when the SSH connection closes or drops.
 
 ```bash
 cd $BASE/repo && mkdir -p $BASE/logs
@@ -131,8 +152,14 @@ print(round(os.path.getsize("milestone_c.zip") / 1e6), "MB")
 EOF
 ```
 
-In the IDE's file explorer, open `~/mc`, right-click `milestone_c.zip` → *Download*. Send back `results/RESULTS.md` (also inside the zip) and keep the zip.
+Copy it to your computer: in a **new PowerShell window on your computer** (not in the SSH session), with the same user, address and port as for `ssh`:
+
+```powershell
+scp -P PORT USER@ADDRESS:~/mc/milestone_c.zip $env:USERPROFILE\Downloads\
+```
+
+(`scp` takes a capital `-P` for the port; leave it out if there is no port.) The zip lands in your Downloads folder. Send back `results/RESULTS.md` from inside it and keep the zip.
 
 ## 9. Stop paying
 
-After the download, stop **and delete/terminate** the instance in the GPU.ai console. A stopped instance may still be billed for its disk.
+After the download, check the zip opens on your computer, then **terminate/delete** the machine in the GPU.ai console. A stopped machine may still be billed for its disk.

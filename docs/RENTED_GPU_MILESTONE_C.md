@@ -37,30 +37,40 @@ Windows 10 and 11 have SSH built in. Open **PowerShell** (Start menu → type `P
 
 If the connection drops, run the same `ssh` line again. The sweep processes in step 6 keep running without you. A setup step that was interrupted (steps 2 to 5) can simply be run again; it reuses what is already done.
 
-## 2. Install (about 5 minutes)
+## 2. Install (5 to 15 minutes)
+
+Containers differ: some have no `python` command (only `python3`), an old `pip`, no PyTorch, or no Python headers (`Python.h`, which gsplat's build needs). This block handles all of these by making a virtual environment that reuses a preinstalled PyTorch if there is one. Paste it as a whole:
 
 ```bash
-export BASE=$HOME/mc && echo 'export BASE=$HOME/mc' >> ~/.bashrc
-mkdir -p $BASE && cd $BASE
-git clone -q https://github.com/KunalChavan245/3D-scene-reconstruction-from-few-images.git repo
-cd repo && git log --oneline -1
-pip install -q -e . ninja lpips opencv-python-headless transformers einops safetensors huggingface_hub
-pip install -q --no-deps git+https://github.com/facebookresearch/vggt
+export BASE=$HOME/mc && mkdir -p $BASE && cd $BASE
+command -v apt-get >/dev/null && (apt-get update -qq && apt-get install -y -qq python3-venv python3-pip python3-dev build-essential git wget > /dev/null)
+python3 -m venv --system-site-packages $BASE/venv
+grep -q "mc/venv" ~/.bashrc || echo 'export BASE=$HOME/mc; source $HOME/mc/venv/bin/activate; export PATH=$PATH:/usr/local/cuda/bin' >> ~/.bashrc
+source ~/.bashrc
+python -m pip install -q -U pip setuptools wheel
+python -c "import torch" 2>/dev/null || python -m pip install -q torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cu124
+[ -d repo ] || git clone -q https://github.com/KunalChavan245/3D-scene-reconstruction-from-few-images.git repo
+cd repo && git pull -q && git log --oneline -1
+python -m pip install -q -e . ninja lpips opencv-python-headless transformers einops safetensors huggingface_hub
+python -m pip install -q --no-deps git+https://github.com/facebookresearch/vggt
 python -c "import torch, gsplat; print(torch.__version__, 'CUDA', torch.version.cuda, torch.cuda.device_count(), torch.cuda.get_device_name(0), gsplat.__version__)"
 which nvcc && nvcc --version | tail -1
 ```
 
-The Python line should print the PyTorch version, its CUDA version, the number of GPUs (`8`), the GPU name (for example `NVIDIA GeForce RTX 4090`) and gsplat `1.5.3`. The `git log` line should show the merge of PR 6.
+The Python line should print the PyTorch version, its CUDA version, the number of GPUs (`8`), the GPU name (for example `NVIDIA GeForce RTX 4090`) and gsplat `1.5.3`. Every later step and every new SSH login uses this environment automatically (it is in `~/.bashrc`).
 
-**If `which nvcc` prints nothing** (the CUDA compiler is missing; gsplat needs it once to build its kernels), install the compiler that matches PyTorch's CUDA version, then check again:
+**If `which nvcc` prints nothing** (the CUDA compiler is missing; gsplat needs it once to build its kernels), install NVIDIA's CUDA toolkit for the same CUDA version as PyTorch (about 5 minutes, a few GB), then check again:
 
 ```bash
-CU=$(python -c "import torch; print(torch.version.cuda)")
-conda install -y -q -c nvidia "cuda-toolkit=$CU" && export CUDA_HOME=$CONDA_PREFIX && echo "export CUDA_HOME=$CONDA_PREFIX" >> ~/.bashrc
+CU=$(python -c "import torch; print(torch.version.cuda)"); CUDASH=${CU/./-}
+. /etc/os-release; UB=ubuntu${VERSION_ID//./}
+cd /tmp && wget -q https://developer.download.nvidia.com/compute/cuda/repos/$UB/x86_64/cuda-keyring_1.1-1_all.deb
+dpkg -i cuda-keyring_1.1-1_all.deb && apt-get update -qq && apt-get install -y -qq cuda-toolkit-$CUDASH > /dev/null
+echo "export CUDA_HOME=/usr/local/cuda-$CU; export PATH=/usr/local/cuda-$CU/bin:\$PATH" >> ~/.bashrc && source ~/.bashrc
 which nvcc && nvcc --version | tail -1
 ```
 
-If there is no `conda` either, stop here and send the output of the install block.
+If either block ends with an error, stop and send its output.
 
 ## 3. Data (about 3 minutes)
 
@@ -94,7 +104,12 @@ print('gsplat OK', out[0].shape)
 "
 ```
 
-Send the error text if this fails.
+Send the error text if this fails. Two known causes on bare containers:
+
+- `fatal error: Python.h: No such file or directory`: the Python headers are missing. Run `apt-get install -y python3-dev` and run this step again (the files that already compiled are reused).
+- `nvcc: not found` or `CUDA_HOME` errors: do the CUDA toolkit block at the end of step 2.
+
+The other steps need nothing else from the system: OpenCV is the headless build (no display libraries), and VGGT and Depth Anything are plain Python packages.
 
 ## 5. Splits and priors (about 10 minutes, one process)
 

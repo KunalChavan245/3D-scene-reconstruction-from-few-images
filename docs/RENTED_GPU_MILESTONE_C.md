@@ -39,11 +39,11 @@ If the connection drops, run the same `ssh` line again. The sweep processes in s
 
 ## 2. Install (5 to 15 minutes)
 
-Containers differ: some have no `python` command (only `python3`), an old `pip`, or no PyTorch. This block handles all three by making a virtual environment that reuses a preinstalled PyTorch if there is one. Paste it as a whole:
+Containers differ: some have no `python` command (only `python3`), an old `pip`, no PyTorch, or no Python headers (`Python.h`, which gsplat's build needs). This block handles all of these by making a virtual environment that reuses a preinstalled PyTorch if there is one. Paste it as a whole:
 
 ```bash
 export BASE=$HOME/mc && mkdir -p $BASE && cd $BASE
-command -v apt-get >/dev/null && (apt-get update -qq && apt-get install -y -qq python3-venv python3-pip git wget > /dev/null)
+command -v apt-get >/dev/null && (apt-get update -qq && apt-get install -y -qq python3-venv python3-pip python3-dev build-essential git wget > /dev/null)
 python3 -m venv --system-site-packages $BASE/venv
 grep -q "mc/venv" ~/.bashrc || echo 'export BASE=$HOME/mc; source $HOME/mc/venv/bin/activate; export PATH=$PATH:/usr/local/cuda/bin' >> ~/.bashrc
 source ~/.bashrc
@@ -104,7 +104,12 @@ print('gsplat OK', out[0].shape)
 "
 ```
 
-Send the error text if this fails.
+Send the error text if this fails. Two known causes on bare containers:
+
+- `fatal error: Python.h: No such file or directory`: the Python headers are missing. Run `apt-get install -y python3-dev` and run this step again (the files that already compiled are reused).
+- `nvcc: not found` or `CUDA_HOME` errors: do the CUDA toolkit block at the end of step 2.
+
+The other steps need nothing else from the system: OpenCV is the headless build (no display libraries), and VGGT and Depth Anything are plain Python packages.
 
 ## 5. Splits and priors (about 10 minutes, one process)
 

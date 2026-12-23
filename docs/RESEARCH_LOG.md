@@ -37,6 +37,19 @@ One entry per working session: what was run, the exact command, the result, and 
 - VGGT-Omega (Wang et al., arXiv 2605.15195, May 2026; repo facebookresearch/vggt-omega) is VGGT's successor: about 1B parameters, cameras plus depth plus depth confidence, checkpoints at 512, 416 (the September 2026 retrain the authors name as the benchmarking reference) and 256. Weights need an access request on Hugging Face (automated approval). Its README reports 6.0 to 6.7 GB peak GPU memory for 1 to 10 frames at 624 × 416 on an A100, so 3 to 9 LLFF views should fit on a 16 GB T4. Plan: keep VGGT-1B as the main pose and depth source (its depth confidence is what `vggt_conf` is built on, and it is the model the related work uses), and add VGGT-Omega later as a second honest pose/depth source, to show the findings do not hinge on one model. Not implemented yet; its API differs (`vggt_omega.models.VGGTOmega`, `encoding_to_camera`).
 - Checked on CPU: VGGT's real model code (random weights; the checkpoint can't be downloaded in the sandbox) through `run_vggt` returns the expected shapes; the Depth Anything pipeline path through `predict_disparity` works with a tiny random model on transformers 5.27. 59 CPU tests pass. The real checkpoints have still never run here.
 
+## 2026-12-23: Milestone C session 1 started; pose comparison made fair
+
+- First Milestone C runs on a Kaggle T4 (VGGT poses, no prior, fern, 3 views): PSNR 18.23 / 18.46 / 18.29 (seeds 0-2) after test-pose refinement, 17.52 / 17.72 / 17.56 before it. Fern with COLMAP poses in Milestone B: 17.16 / 17.27 / 17.23, without refinement. About 9.7 minutes per run (the first included the gsplat compile), slower than the 6 to 8 minutes of Milestone B: VGGT's dense init gives more Gaussians (about 530k vs 370k on fern) and the test poses are refined.
+- That comparison is confounded: the VGGT runs start from 100k VGGT points and are scored after test-pose refinement; the COLMAP runs start from about 1.4k SfM points and were scored at the given poses. Fixes:
+  - Test-pose refinement is now on for every pose source by default (`--test-pose-refine auto`), and the score before refinement is always stored. The pose-leakage table compares refined with refined.
+  - `--init prior` works with COLMAP poses: the VGGT point cloud is moved into the COLMAP frame with the Sim(3) between the training cameras. The control cell `colmap:none:prior` (run name suffix `_init-prior`) is kept out of the main tables and reported in a "Pose leakage controls" table next to COLMAP+SfM init and VGGT+VGGT init, each with and without refinement.
+  - `run_sweep.py` reruns a finished run whose refinement setting differs from the current one, so COLMAP runs scored the old way are redone.
+- Dropped `colmap:vggt` (plain multi-view depth under COLMAP poses) to save about 3 GPU hours; the plain-vs-confidence comparison is made under honest poses. Plan: 192 runs, about 30 GPU hours, 4 Kaggle sessions.
+
+## 2026-12-23: Milestone C moved to a rented machine
+
+- kunal is renting 8× RTX 4090 (GPU.ai community container) to run all 192 Milestone C runs from scratch on one machine (same hardware and priors for every run). `run_sweep.py` gained `--shard i --num-shards N` (shard i takes every N-th run), used as 2 processes per GPU. Steps: [RENTED_GPU_MILESTONE_C.md](RENTED_GPU_MILESTONE_C.md). The Kaggle session 1 runs serve only as a cross-check (T4 vs 4090).
+
 ## Next
 
 Milestone C on Kaggle: the remaining seven cells at 3 views, 8 scenes, 3 seeds ([KAGGLE_MILESTONE_C.md](KAGGLE_MILESTONE_C.md)).

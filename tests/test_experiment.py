@@ -41,7 +41,8 @@ def test_colmap_protocol_trains_and_writes_results(world, tmp_path):
     scene, _, split = world
     res = run_experiment(scene, split, ExperimentConfig(**FAST), out_dir=tmp_path / "run", log=None)
     assert res["metrics"]["psnr"] > 22
-    assert res["pose_refined"] is False and res["diagnostics"]["init"] == "sfm_train"
+    assert res["pose_refined"] is True and res["diagnostics"]["init"] == "sfm_train"  # both protocols refine
+    assert res["metrics"]["psnr_before_refine"] is not None
     assert res["diagnostics"]["n_init_points"] < res["diagnostics"]["sfm_points_total"]
     saved = json.loads((tmp_path / "run" / "results.json").read_text())
     assert saved["train_views"] == [scene.names[i] for i in split["train"]]
@@ -222,3 +223,23 @@ def test_depth_losses_ignore_uncovered_pixels():
     assert confidence_depth_loss(rendered, prior, covered, "scale_shift").item() < 1e-5
     assert pearson_depth_loss(rendered, 1.0 / prior, mask=covered).item() < 1e-5
     assert pearson_depth_loss(rendered, 1.0 / prior).item() > 0.5
+
+
+def test_colmap_poses_with_the_vggt_point_cloud_control(world, tmp_path):
+    """init=prior under COLMAP poses: the VGGT points, moved into the COLMAP frame, land on the true surface."""
+    from fewview3d.priors import MultiViewPrior
+    from fewview3d.experiment import points_from_prior
+
+    scene, depth, split = world
+    pdir = write_priors(tmp_path, scene, depth, split)
+    cfg = ExperimentConfig(init="prior", **FAST)
+    assert cfg.run_name() == "pose-colmap_prior-none_3v_seed0_init-prior"
+    assert ExperimentConfig().run_name() == "pose-colmap_prior-none_3v_seed0"
+    _, _, (xyz, _), _, diag = build_protocol(scene, split, cfg, pdir, torch.device("cpu"))
+    tr = split["train"]
+    fake = load_mv_prior(mv_prior_path(pdir, len(tr)))
+    truth = MultiViewPrior(fake.names, scene.w2c[tr], fake.K, depth[tr].astype(np.float32), fake.conf)
+    ref, _ = points_from_prior(truth, scene.images[tr], cfg)
+    assert diag["init"] == "prior" and np.abs(xyz - ref).max() < 1e-4
+    res = run_experiment(scene, split, cfg, prior_dir=pdir, log=None)
+    assert res["metrics"]["psnr"] > 20

@@ -2,7 +2,7 @@
 
 **An honest-protocol study of few-view 3D Gaussian Splatting: when the camera poses come only from the 3 to 9 input photos, which depth prior actually helps, a monocular one or a multi-view one, and on which kinds of scene does each one hurt?**
 
-> **Status (23 Dec 2026).** Code tested on CPU (59 tests). The GPU path is validated on Kaggle: full-view fern matches published numbers (Milestone A), and vanilla 3DGS on LLFF at 3/6/9 views is done (Milestone B, [results](docs/results/2026-12-23_milestone_b_llff.md)). The prior and honest-pose cells (Milestone C) have not run yet; their tables are *pending*, and nothing here claims to beat another method until those numbers exist.
+> **Status (23 Dec 2026).** Code tested on CPU (59 tests). The GPU path is validated on Kaggle: full-view fern matches published numbers (Milestone A), and vanilla 3DGS on LLFF at 3/6/9 views is done (Milestone B, [results](docs/results/2026-12-23_milestone_b_llff.md)). The prior and honest-pose grid at 3 views on LLFF is done too (Milestone C, [results](docs/results/2026-12-23_milestone_c_llff_3views.md)). Other view counts and datasets are *pending*, and nothing here claims to beat another method.
 
 ---
 
@@ -104,14 +104,14 @@ Both real datasets ship with COLMAP reconstructions, which serve as the leaky po
 
 ## 5. Results
 
-**Pending.** After the GPU runs, `python scripts/aggregate.py` writes `results/RESULTS.md` and `results/results.csv`, and the tables go here.
+**LLFF at 3 views: done** ([Milestone C](docs/results/2026-12-23_milestone_c_llff_3views.md)). After each GPU sweep, `python scripts/aggregate.py` writes `results/RESULTS.md` and `results/results.csv`, and the tables go here.
 
 | Table | Question it answers | Status |
 |---|---|---|
-| Main table | PSNR / SSIM / LPIPS for all eight cells at each view count | vanilla 3DGS with COLMAP poses done at 3/6/9 views ([Milestone B](docs/results/2026-12-23_milestone_b_llff.md)); other cells pending |
-| Pose leakage | How many dB are lost going from full-view COLMAP poses to honest poses | pending |
-| Scene types | Gain of each prior over no prior, per scene type, with the number of scenes it hurt | pending |
-| Ablations | Confidence weighting on/off, λ sweep, initialisation, training-pose refinement | pending |
+| Main table | PSNR / SSIM / LPIPS for all eight cells at each view count | vanilla 3DGS with COLMAP poses done at 3/6/9 views ([Milestone B](docs/results/2026-12-23_milestone_b_llff.md)); seven cells plus a control done at 3 views ([Milestone C](docs/results/2026-12-23_milestone_c_llff_3views.md)); 6/9 views pending |
+| Pose leakage | How many dB are lost going from full-view COLMAP poses to honest poses | LLFF 3 views done: none lost (honest poses +1.29 dB without a prior, mostly from initialisation; see the controls) |
+| Scene types | Gain of each prior over no prior, per scene type, with the number of scenes it hurt | LLFF 3 views done |
+| Ablations | Confidence weighting on/off, λ sweep, initialisation, training-pose refinement | confidence on/off and initialisation control done at LLFF 3 views; λ sweep and training-pose refinement pending |
 
 ### Sandbox check (not a result)
 

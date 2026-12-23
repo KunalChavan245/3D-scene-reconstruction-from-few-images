@@ -1,0 +1,68 @@
+# Milestone C: honest poses × depth priors on LLFF, 3 views
+
+Run by kunal on a rented 8× RTX 4090 machine (GPU.ai), 16 sweep processes (2 per GPU), started 21:46 UTC and finished by about 22:40 UTC on 2026-12-23, with no errors in any log. Code: main after PR #6 (`52d4ed3`; later commits only change docs).
+Command per process: `python scripts/run_sweep.py --dataset llff --views 3 --seeds 0 1 2 --cells vggt:none vggt:vggt_conf colmap:none colmap:none:prior colmap:vggt_conf vggt:mono colmap:mono vggt:vggt --no-save-gaussians --shard i --num-shards 16`.
+192 runs: 7 main cells plus the control cell `colmap:none:prior` (COLMAP poses, VGGT point cloud as initialisation), each 8 scenes × 3 seeds. `RESULTS.md` says "168 runs" because it counts only the untagged runs; the 24 control runs appear only in the controls table. Most runs took about 3 minutes, a few 7 to 8.
+All numbers below are copied from the `RESULTS.md` kunal sent back; nothing is estimated. Every run refines the test camera poses before scoring (all pose sources alike); the controls table also gives the score before refinement.
+
+## Main table
+
+Mean over the 8 scenes within each seed, then mean ± std across the 3 seeds.
+
+| Dataset | Views | Poses | Depth prior | PSNR ↑ | SSIM ↑ | LPIPS ↓ | Scenes | Seeds |
+|---|---|---|---|---|---|---|---|---|
+| llff | 3 | colmap | none | 15.89 ± 0.10 | 0.480 ± 0.003 | 0.410 ± 0.003 | 8 | 3 |
+| llff | 3 | colmap | mono | 17.20 ± 0.07 | 0.543 ± 0.005 | 0.364 ± 0.005 | 8 | 3 |
+| llff | 3 | colmap | vggt_conf | 16.50 ± 0.10 | 0.517 ± 0.008 | 0.383 ± 0.007 | 8 | 3 |
+| llff | 3 | vggt | none | 17.17 ± 0.05 | 0.578 ± 0.001 | 0.318 ± 0.001 | 8 | 3 |
+| llff | 3 | vggt | mono | 17.85 ± 0.04 | 0.596 ± 0.001 | 0.304 ± 0.001 | 8 | 3 |
+| llff | 3 | vggt | vggt | 17.71 ± 0.04 | 0.604 ± 0.001 | 0.298 ± 0.001 | 8 | 3 |
+| llff | 3 | vggt | vggt_conf | 17.37 ± 0.04 | 0.589 ± 0.001 | 0.309 ± 0.001 | 8 | 3 |
+
+(`colmap` = poses from COLMAP on all images, the leaky protocol; `vggt` = VGGT-1B on the 3 training images only. `mono` = Depth Anything V2 Large with a Pearson loss; `vggt` prior = VGGT depth, every pixel weighted equally; `vggt_conf` = VGGT depth weighted by VGGT's confidence.)
+
+## Pose leakage: COLMAP poses vs honest poses (test poses refined in both)
+
+| Depth prior | PSNR COLMAP poses | PSNR honest poses | Gap |
+|---|---|---|---|
+| none | 15.89 | 17.17 | -1.29 |
+| mono | 17.20 | 17.85 | -0.65 |
+| vggt_conf | 16.50 | 17.37 | -0.87 |
+
+## Pose leakage controls (no depth prior, 8 scenes)
+
+| Setting | PSNR, test poses refined | PSNR, not refined |
+|---|---|---|
+| COLMAP poses, SfM init | 15.89 | 15.79 |
+| COLMAP poses, VGGT init | 16.80 | 16.67 |
+| VGGT poses, VGGT init | 17.17 | 16.07 |
+
+## Per-scene gain of each prior (ΔPSNR vs the same poses without a prior)
+
+| Poses | Prior | fern | flower | fortress | horns | leaves | orchids | room | trex |
+|---|---|---|---|---|---|---|---|---|---|
+| colmap | mono | +1.54 | +0.38 | +0.79 | +1.88 | +0.81 | +0.83 | +1.46 | +2.82 |
+| colmap | vggt_conf | +0.28 | +0.32 | +0.07 | +1.30 | +0.41 | +0.66 | +0.12 | +1.75 |
+| vggt | mono | +1.06 | +0.33 | +0.58 | +0.43 | +0.56 | +0.32 | +1.14 | +0.97 |
+| vggt | vggt | +0.41 | +0.38 | +0.39 | +0.39 | +0.65 | +0.16 | +1.18 | +0.72 |
+| vggt | vggt_conf | +0.05 | +0.12 | +0.09 | -0.02 | +0.18 | +0.00 | +0.83 | +0.31 |
+
+The by-scene-type version of this table is in the `RESULTS.md` inside kunal's archive (`milestone_c.zip`).
+
+## Honest pose accuracy (VGGT training poses vs full-view COLMAP)
+
+| Scene | fern | flower | fortress | horns | leaves | orchids | room | trex |
+|---|---|---|---|---|---|---|---|---|
+| Rotation error (deg) | 0.09 | 0.17 | 0.18 | 0.18 | 0.33 | 0.33 | 0.04 | 0.26 |
+| Centre error (rel. to camera spread) | 0.026 | 0.072 | 0.023 | 0.023 | 0.036 | 0.018 | 0.011 | 0.055 |
+
+## Reading
+
+- **Honest poses do not cost anything here; they gain, but mostly through initialisation.** With no prior, VGGT poses score 1.29 dB above leaky COLMAP poses. The control splits that: giving COLMAP poses the same VGGT point cloud as initialisation accounts for 0.91 dB (15.89 → 16.80), and the pose source itself for the remaining 0.37 dB (16.80 → 17.17).
+- **That remaining 0.37 dB exists only after test-pose refinement.** Refinement adds about 0.1 dB under COLMAP poses but 1.10 dB under VGGT poses (16.07 → 17.17). Before refinement, VGGT poses score 0.60 dB below COLMAP poses with the same initialisation (16.07 vs 16.67). The test cameras are placed into VGGT's frame by a Sim(3) fitted on the training cameras, and refinement corrects what that alignment gets wrong; so the unrefined numbers measure alignment error as much as reconstruction quality. Why VGGT poses end up ahead after refinement is not established; one untested explanation is that VGGT's poses and points come from one model and are mutually consistent, while the VGGT points mapped into the COLMAP frame are not exactly.
+- **VGGT's poses are very close to COLMAP's** on LLFF (0.04 to 0.33 degrees, centre error at most 0.072 of the camera spread). LLFF is forward-facing with small baselines; this says nothing yet about wide-baseline or 360° scenes.
+- **Every prior helps, under both pose sources.** Only one of the 40 scene-level deltas is negative (horns, VGGT poses, `vggt_conf`: -0.02).
+- **Monocular vs multi-view depth is a tie, depending on the metric.** Under VGGT poses, `mono` has the best PSNR (17.85 vs 17.71), the plain `vggt` prior the best SSIM (0.604 vs 0.596) and LPIPS (0.298 vs 0.304).
+- **Confidence weighting hurts.** Under VGGT poses `vggt_conf` gains +0.20 dB over no prior, the plain `vggt` prior +0.54, and `vggt_conf` is behind on all three metrics. The soft weighting (`fewview3d/losses.py`, `confidence_weights`) gives zero weight to the least confident 20% of pixels and ramps up to the 80th percentile; a plausible but unchecked explanation is that low confidence falls exactly where the scene is least constrained and a prior is most useful. Room is the exception where `vggt_conf` keeps most of the gain (+0.83 vs +1.18).
+- **Prior gains are smaller under VGGT poses** (mono +0.68 vs +1.31 under COLMAP poses). VGGT poses come with VGGT's dense initialisation, which already supplies much of the geometry a depth prior would add; COLMAP runs here start from sparse SfM points. The two pose rows are therefore not a clean test of whether priors matter more with honest poses.
+- **Cross-check with Milestone B.** The same leaky baseline (`colmap:none`, 3 views) scored 15.53 ± 0.20 on the Kaggle T4 in Milestone B, without test-pose refinement; here it is 15.79 before and 15.89 after refinement. The 0.26 dB difference before refinement is between different GPUs (T4 vs RTX 4090), software versions (PyTorch 2.11 vs 2.13) and code (main after PR #3 vs after PR #6); its cause has not been isolated.

@@ -181,3 +181,17 @@ def test_eval_saved_reports_train_and_test(tmp_path):
     test_psnr = float(out.split("test: mean PSNR ")[1].split()[0])
     assert abs(test_psnr - saved["metrics"]["psnr_before_refine"]) < 0.05
     assert len(list((run / "diag").glob("*_render_gt_err.png"))) == len(saved["test_views"])
+
+
+def test_sweep_shards_split_the_runs(tmp_path):
+    scene, depth, _ = make_synthetic_scene()
+    data, work = tmp_path / "data", tmp_path / "work"
+    _export_colmap(scene, data / "llff" / "fern")
+    common = ["--data-root", data, "--work-root", work, "--dataset", "llff", "--scenes", "fern", "--factor", 1]
+    _run("make_splits.py", *common, "--views", 3)
+    fast = ["--max-steps", 20, "--no-with-lpips", "--pose-refine-steps", 5, "--max-init-points", 200,
+            "--device", "cpu", "--no-save-renders", "--views", 3, "--seeds", 0, 1, 2, "--cells", "colmap:none"]
+    outs = [_run("run_sweep.py", *common, *fast, "--shard", i, "--num-shards", 2) for i in (0, 1)]
+    assert "sweep: 2 runs in total" in outs[0] and "sweep: 1 runs in total" in outs[1]
+    runs = sorted(p.parent.name for p in (work / "outputs/llff/fern").glob("*/results.json"))
+    assert runs == [f"pose-colmap_prior-none_3v_seed{s}" for s in (0, 1, 2)]

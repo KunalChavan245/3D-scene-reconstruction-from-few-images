@@ -1,15 +1,19 @@
 # Milestone C on Kaggle: copy-paste cells
 
-What it runs: LLFF, 3 training views, 8 scenes, 3 seeds, for every cell of
+What it runs: LLFF, 3 training views, 8 scenes, 3 seeds, for these cells:
 
 | Poses \ depth prior | none | mono (Depth Anything V2) | vggt (multi-view, plain) | vggt_conf (multi-view, confidence-weighted) |
 |---|---|---|---|---|
-| colmap (full-view, leaky) | done in Milestone B | new | new | new |
-| vggt (from the 3 input views only, honest) | new | new | new | new |
+| colmap (full-view, leaky) | yes, plus a control with VGGT's point cloud as init | yes | dropped (see below) | yes |
+| vggt (from the 3 input views only, honest) | yes | yes | yes | yes |
 
-That is 7 new cells × 8 scenes × 3 seeds = **168 runs**. At the 6 to 8 minutes per run Milestone B took, that is about 17 to 22 GPU hours, so it is split into **sessions of at most about 9.5 hours** (Kaggle stops a session at 12). The notebook is the same every session: each one picks up where the last one stopped.
+**Fair pose comparison.** Every run refines the test camera poses at evaluation (200 steps per test image, Gaussians frozen) and stores the score before and after, whatever the pose source. VGGT runs also start from VGGT's dense point cloud while COLMAP runs start from sparse SfM points, so the control cell `colmap:none:prior` trains with COLMAP poses from the same VGGT point cloud, moved into the COLMAP frame. `RESULTS.md` then separates the pose source from the initialisation and the refinement ("Pose leakage controls" table). The COLMAP-pose runs are rerun here even though Milestone B had colmap/none, because Milestone B did not refine test poses.
 
-Kaggle's GPU quota is about 30 hours a week (your remaining quota is shown in the notebook's settings panel). Three sessions fit in one week's quota only if little of it is used already; otherwise the last session waits for the weekly reset.
+**Dropped:** `colmap:vggt` (plain multi-view depth with COLMAP poses). The plain-vs-confidence comparison is made under honest poses (`vggt:vggt` vs `vggt:vggt_conf`), and the COLMAP row keeps the confidence-weighted version.
+
+That is 8 cells × 8 scenes × 3 seeds = **192 runs**. Session 1 measured about 9.7 minutes per VGGT-pose run on a T4, so plan on roughly 30 GPU hours: **4 sessions** with a 9-hour budget each (Kaggle stops a session at 12). The notebook is the same every session; each one picks up where the last one stopped, and cells run in order of importance, so if the quota runs out the key cells are already done.
+
+Kaggle's GPU quota is about 30 hours a week (shown in the notebook's settings panel), so expect this to spread over the weekly reset.
 
 ## Before the first session (once)
 
@@ -89,10 +93,10 @@ print(len(found), "earlier work folder(s);", len(glob.glob(f"{WORK}/outputs/*/*/
 
 ### Cell 5: the sweep (stops starting new runs after 9 hours)
 
-Runs go one cell at a time, most important first: honest baseline, honest + confidence-weighted VGGT depth, then the rest. Finished runs are skipped, so the same line works in every session. The log is also saved to `/kaggle/working/sweep_log.txt`.
+Runs go one cell at a time, most important first: honest baseline, honest + confidence-weighted VGGT depth, the COLMAP baseline and its init control, then the rest. Finished runs are skipped, so the same line works in every session. A finished run that was scored without test-pose refinement (from an older version of the code) is rerun automatically. The log is also saved to `/kaggle/working/sweep_log.txt`.
 
 ```python
-!python scripts/run_sweep.py --dataset llff --views 3 --seeds 0 1 2 --cells vggt:none vggt:vggt_conf colmap:vggt_conf vggt:mono colmap:mono vggt:vggt colmap:vggt colmap:none --work-root /kaggle/working/run1 --no-save-gaussians --time-budget-hours 9 2>&1 | tee -a /kaggle/working/sweep_log.txt
+!python scripts/run_sweep.py --dataset llff --views 3 --seeds 0 1 2 --cells vggt:none vggt:vggt_conf colmap:none colmap:none:prior colmap:vggt_conf vggt:mono colmap:mono vggt:vggt --work-root /kaggle/working/run1 --no-save-gaussians --time-budget-hours 9 2>&1 | tee -a /kaggle/working/sweep_log.txt
 ```
 
 The last lines say how many runs are done and how many were not started. "0 not started" with "0 failed" means Milestone C is complete.

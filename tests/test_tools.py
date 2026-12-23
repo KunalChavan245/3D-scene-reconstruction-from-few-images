@@ -71,6 +71,25 @@ def test_aggregation_tables(tmp_path):
     assert "| llff | 3 | colmap | mono | foliage | +2.00 | 1 | 0 |" in text
 
 
+def test_leakage_control_table(tmp_path):
+    # (pose, tag, refined psnr, unrefined psnr) per scene, made up
+    for scene in ("fern", "room"):
+        for pose, tag, ref, raw in [("colmap", "", 20.0, 19.0), ("colmap", "init-prior", 21.0, 20.0),
+                                    ("vggt", "", 18.0, 16.0)]:
+            run = f"pose-{pose}_prior-none_3v_seed0" + (f"_{tag}" if tag else "")
+            d = tmp_path / "outputs" / "llff" / scene / run
+            d.mkdir(parents=True)
+            d.joinpath("results.json").write_text(json.dumps({
+                "scene": scene, "config": {"n_views": 3, "pose_source": pose, "depth_prior": "none", "seed": 0},
+                "stats": {"n_gaussians": 10}, "pose_refined": True, "diagnostics": {},
+                "metrics": {"psnr": ref, "ssim": 0.5, "lpips": None, "psnr_before_refine": raw}}))
+    text = report(collect(tmp_path / "outputs"))
+    assert "| llff | 3 | COLMAP poses, SfM init | 20.00 | 19.00 | 2 |" in text
+    assert "| llff | 3 | COLMAP poses, VGGT init | 21.00 | 20.00 | 2 |" in text
+    assert "| llff | 3 | VGGT poses, VGGT init | 18.00 | 16.00 | 2 |" in text
+    assert "| llff | 3 | none | 20.00 | 18.00 | +2.00 |" in text  # the control run stays out of the main tables
+
+
 def _export_colmap(scene, root):
     (root / "images").mkdir(parents=True)
     (root / "sparse" / "0").mkdir(parents=True)
@@ -134,6 +153,10 @@ def test_scripts_end_to_end_on_a_colmap_export(tmp_path):
     assert (work / "outputs/llff/fern" / runs[0] / "renders").exists()
     assert not (work / "outputs/llff/fern" / runs[0] / "gaussians.pt").exists()
     assert (work / "outputs/llff/fern" / runs[1] / "gaussians.pt").exists()
+    out = _run("run_sweep.py", *common, "--views", 3, "--seeds", 0, "--cells", "colmap:none:prior", "colmap:none",
+               "--test-pose-refine", "off", *fast)
+    assert "rerun pose-colmap_prior-none_3v_seed0" in out and "2 run now" in out
+    assert (work / "outputs/llff/fern/pose-colmap_prior-none_3v_seed0_init-prior/results.json").exists()
     plain = json.loads((work / "outputs/llff/fern" / runs[2] / "results.json").read_text())
     conf = json.loads((work / "outputs/llff/fern" / runs[3] / "results.json").read_text())
     assert plain["diagnostics"]["conf_mode_used"] == "none" and conf["diagnostics"]["conf_mode_used"] == "soft"
@@ -154,7 +177,21 @@ def test_eval_saved_reports_train_and_test(tmp_path):
                "--device", "cpu")
     assert "train: mean PSNR" in out and "test: mean PSNR" in out and "train - test PSNR gap" in out
     saved = json.loads((run / "results.json").read_text())
-    # the re-evaluation reproduces the test PSNR written at the end of training
+    # the re-evaluation (no test-pose refinement) reproduces the unrefined test PSNR written at the end of training
     test_psnr = float(out.split("test: mean PSNR ")[1].split()[0])
-    assert abs(test_psnr - saved["metrics"]["psnr"]) < 0.05
+    assert abs(test_psnr - saved["metrics"]["psnr_before_refine"]) < 0.05
     assert len(list((run / "diag").glob("*_render_gt_err.png"))) == len(saved["test_views"])
+
+
+def test_sweep_shards_split_the_runs(tmp_path):
+    scene, depth, _ = make_synthetic_scene()
+    data, work = tmp_path / "data", tmp_path / "work"
+    _export_colmap(scene, data / "llff" / "fern")
+    common = ["--data-root", data, "--work-root", work, "--dataset", "llff", "--scenes", "fern", "--factor", 1]
+    _run("make_splits.py", *common, "--views", 3)
+    fast = ["--max-steps", 20, "--no-with-lpips", "--pose-refine-steps", 5, "--max-init-points", 200,
+            "--device", "cpu", "--no-save-renders", "--views", 3, "--seeds", 0, 1, 2, "--cells", "colmap:none"]
+    outs = [_run("run_sweep.py", *common, *fast, "--shard", i, "--num-shards", 2) for i in (0, 1)]
+    assert "sweep: 2 runs in total" in outs[0] and "sweep: 1 runs in total" in outs[1]
+    runs = sorted(p.parent.name for p in (work / "outputs/llff/fern").glob("*/results.json"))
+    assert runs == [f"pose-colmap_prior-none_3v_seed{s}" for s in (0, 1, 2)]

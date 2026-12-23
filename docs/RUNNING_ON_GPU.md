@@ -17,7 +17,7 @@ You need an NVIDIA GPU with about 16 GB of memory. A Kaggle notebook with "GPU T
 
 `--no-deps` on VGGT stops it from downgrading NumPy. The first gsplat render may spend several minutes compiling its CUDA code; that happens once per session.
 
-The VGGT checkpoint on Hugging Face may ask you to accept its terms. If the download is refused, open https://huggingface.co/facebook/VGGT-1B while signed in, accept, then run `from huggingface_hub import login; login()` with a read token.
+`facebook/VGGT-1B` and `depth-anything/Depth-Anything-V2-Large-hf` are public, ungated checkpoints (both non-commercial licences), so no Hugging Face token is needed. VGGT-Omega (May 2026) needs an access request; see the research log.
 
 ## 1. Check the install (2 minutes)
 
@@ -62,14 +62,18 @@ Train with **all** views first. If this number is far from published results on 
 !python scripts/aggregate.py
 ```
 
-## 5. Milestone C: priors and the full 2 x 3 grid
+## 5. Milestone C: priors and the full 2 x 4 grid
+
+Copy-paste Kaggle cells, split into sessions under the 12-hour limit: [KAGGLE_MILESTONE_C.md](KAGGLE_MILESTONE_C.md). The commands underneath:
 
 ```bash
-!python scripts/estimate_vggt.py         --dataset llff --views 3 6 9
-!python scripts/precompute_mono_depth.py --dataset llff --views 3 6 9
-!python scripts/run_sweep.py --dataset llff --views 3 --seeds 0 1 2
+!python scripts/estimate_vggt.py         --dataset llff --views 3
+!python scripts/precompute_mono_depth.py --dataset llff --views 3
+!python scripts/run_sweep.py --dataset llff --views 3 --seeds 0 1 2 --no-save-gaussians --time-budget-hours 9
 !python scripts/aggregate.py
 ```
+
+The grid is poses {`colmap`, `vggt`} × depth prior {`none`, `mono`, `vggt`, `vggt_conf`}. `vggt` weights every pixel of VGGT's depth equally; `vggt_conf` weights it by VGGT's confidence (`--conf-mode`, default `soft`).
 
 `estimate_vggt.py` prints, for each scene, how far the honest poses are from full-view COLMAP (rotation error in degrees, camera-centre error relative to the camera spread). Keep that output.
 
@@ -106,12 +110,12 @@ A checkpoint takes roughly 3 x 236 bytes per Gaussian at SH degree 3 (parameters
 ```bash
 # depth-loss weight
 !for L in 0.001 0.01 0.05 0.1 0.5; do python scripts/train.py --dataset llff --scenes fern --n-views 3 \
-    --pose-source vggt --depth-prior vggt --lambda-depth $L --tag lam$L; done
+    --pose-source vggt --depth-prior vggt_conf --lambda-depth $L --tag lam$L; done
 # confidence weighting off / hard threshold / soft
 !for M in none threshold soft; do python scripts/train.py --dataset llff --scenes fern --n-views 3 \
-    --pose-source vggt --depth-prior vggt --conf-mode $M --tag conf-$M; done
+    --pose-source vggt --depth-prior vggt_conf --conf-mode $M --tag conf-$M; done
 # refine the estimated training poses during optimisation
-!python scripts/train.py --dataset llff --scenes fern --n-views 3 --pose-source vggt --depth-prior vggt \
+!python scripts/train.py --dataset llff --scenes fern --n-views 3 --pose-source vggt --depth-prior vggt_conf \
     --optimize-train-poses --tag poseopt
 ```
 

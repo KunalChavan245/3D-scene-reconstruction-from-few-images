@@ -2,10 +2,13 @@
 
     python scripts/precompute_mono_depth.py --dataset llff --views 3 6 9
 
-Writes priors/<dataset>/<scene>/mono/<image>.npy. Needs a GPU and `transformers`.
+Writes priors/<dataset>/<scene>/mono/<image>.npy. Maps that already exist are kept
+(so a sweep that spans several sessions uses one set of maps); pass --overwrite to
+recompute. Needs a GPU and `transformers`.
 """
 
 import argparse
+from pathlib import Path
 
 from _common import add_data_args, load_scene, scenes_of
 
@@ -20,18 +23,25 @@ def main():
     p.add_argument("--views", type=int, nargs="*", default=None)
     p.add_argument("--model", default=DEFAULT_MODEL)
     p.add_argument("--device", default="cuda")
+    p.add_argument("--overwrite", action="store_true", help="recompute maps that already exist")
     args = p.parse_args()
-    pipe = load_pipeline(args.model, args.device)
+    pipe = None
     views = args.views if args.views is not None else DATASETS[args.dataset]["views"]
     for name in scenes_of(args):
         scene = load_scene(args, name)
         needed = set()
         for n in views:
             needed |= set(load_split(split_dir(args.work_root, args.dataset, name) / split_filename(n), scene.names)["train"])
+        pdir = prior_dir(args.work_root, args.dataset, name)
+        new = 0
         for i in sorted(needed):
-            path = save_disparity(prior_dir(args.work_root, args.dataset, name), scene.names[i],
-                                  predict_disparity(pipe, scene.images[i]))
-        print(f"{name}: {len(needed)} depth maps in {path.parent}")
+            if (pdir / "mono" / (Path(scene.names[i]).stem + ".npy")).exists() and not args.overwrite:
+                continue
+            if pipe is None:
+                pipe = load_pipeline(args.model, args.device)
+            save_disparity(pdir, scene.names[i], predict_disparity(pipe, scene.images[i]))
+            new += 1
+        print(f"{name}: {len(needed)} depth maps in {pdir / 'mono'} ({new} new)", flush=True)
 
 
 if __name__ == "__main__":

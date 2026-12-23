@@ -2,7 +2,7 @@
 
 **An honest-protocol study of few-view 3D Gaussian Splatting: when the camera poses come only from the 3 to 9 input photos, which depth prior actually helps, a monocular one or a multi-view one, and on which kinds of scene does each one hurt?**
 
-> **Status (15 Nov 2026).** The code is complete and tested on CPU (43 tests, including both evaluation protocols end to end on a synthetic scene). The GPU path through `gsplat` and the two prior models (VGGT, Depth Anything V2) has **not been run yet**, because the development sandbox has no GPU. **There are no experimental results in this repository yet.** Every table below that needs numbers is marked *pending*, and nothing here claims to beat another method until those numbers exist.
+> **Status (23 Dec 2026).** Code tested on CPU (59 tests). The GPU path is validated on Kaggle: full-view fern matches published numbers (Milestone A), and vanilla 3DGS on LLFF at 3/6/9 views is done (Milestone B, [results](docs/results/2026-12-23_milestone_b_llff.md)). The prior and honest-pose cells (Milestone C) have not run yet; their tables are *pending*, and nothing here claims to beat another method until those numbers exist.
 
 ---
 
@@ -49,7 +49,7 @@ flowchart LR
     F --> G[PSNR / SSIM / LPIPS<br/>per scene type]
 ```
 
-Every experiment is one cell of a 2 × 3 grid, run on the same train/test split:
+Every experiment is one cell of a 2 × 4 grid (the multi-view prior appears twice: plain, `vggt`, and confidence-weighted, `vggt_conf`), run on the same train/test split:
 
 | | No prior | Monocular depth | Multi-view depth (confidence-weighted) |
 |---|---|---|---|
@@ -67,7 +67,7 @@ Comparing the two rows gives the **pose-leakage gap**. Comparing the columns wit
 | Honest poses | Run VGGT on the training views only. It returns poses, intrinsics, depth and confidence. The initial points are the confident depth pixels lifted to 3D. | `fewview3d/priors/vggt_runner.py` |
 | Leak guard | The prior file records which images it was computed from. A run refuses to start if they differ from its training views, and refuses full-view SfM points under honest poses. | `fewview3d/priors/__init__.py`, `experiment.py` |
 | Monocular loss | `1 − Pearson(1/depth_rendered, disparity_prior)`. Invariant to the unknown scale and shift. | `fewview3d/losses.py` |
-| Multi-view loss | `Σ w·|D_rendered − D_prior| / Σ w`, with `w` from the model's confidence (per-image quantile ramp). Under honest poses the depth and the cameras share one frame, so no alignment is needed. Under COLMAP poses the prior is aligned by weighted least squares first. | `fewview3d/losses.py` |
+| Multi-view loss | `Σ w·|D_rendered − D_prior| / Σ w`, with `w = 1` everywhere (`vggt`) or from the model's confidence, a per-image quantile ramp (`vggt_conf`). Only pixels the render covers count. Under honest poses the depth and the cameras share one frame, so no alignment is needed. Under COLMAP poses the prior is aligned by weighted least squares first. | `fewview3d/losses.py` |
 | Training | 3DGS with gsplat's rasteriser and densification, colour loss `0.8·L1 + 0.2·(1 − SSIM)`, plus `λ ·` depth loss. | `fewview3d/experiment.py` |
 | Honest evaluation | The scene lives in VGGT's coordinate frame, so ground-truth test cameras are mapped into it with a Sim(3) fitted on the training cameras, then each test camera is refined photometrically with the Gaussians frozen (as InstantSplat and CF-3DGS do). PSNR before and after refinement are both stored. | `fewview3d/geometry.py`, `pose_refine.py` |
 | Analysis | Main table (mean ± std over seeds), pose-leakage table, gain of each prior by scene type with a count of scenes it hurt. | `fewview3d/aggregate.py` |
@@ -81,7 +81,7 @@ This table describes what each line of work does. It makes no claim about who sc
 | 3DGS (Kerbl et al., 2023) | full-view COLMAP | none | The baseline, in both protocols. |
 | FSGS, SparseGS, DNGaussian (2024) | full-view COLMAP | monocular depth | Re-tested when the poses no longer come from held-out views. |
 | InstantSplat, CF-3DGS (2024) | estimated from the input views | geometry from DUSt3R / none | Same honest evaluation idea. They propose a pipeline; we compare prior families inside one fixed pipeline. |
-| Confidence- or uncertainty-weighted depth supervision (2024 to 2026) | mostly full-view COLMAP | monocular or stereo, weighted | We use the weighting as a component and ablate it (`--conf-mode none/threshold/soft`), not as the headline. |
+| Confidence- or uncertainty-weighted depth supervision (2024 to 2026) | mostly full-view COLMAP | monocular or stereo, weighted | We use the weighting as a component and measure it directly (`vggt` vs `vggt_conf`, and `--conf-mode none/threshold/soft`), not as the headline. |
 | AnySplat and other feed-forward splatting (2025) | none needed | learned end to end | A reference point: when is per-scene optimisation still worth its minutes? |
 
 **Intended contribution, to be confirmed by results:**
@@ -108,7 +108,7 @@ Both real datasets ship with COLMAP reconstructions, which serve as the leaky po
 
 | Table | Question it answers | Status |
 |---|---|---|
-| Main table | PSNR / SSIM / LPIPS for all six cells at each view count | pending |
+| Main table | PSNR / SSIM / LPIPS for all eight cells at each view count | vanilla 3DGS with COLMAP poses done at 3/6/9 views ([Milestone B](docs/results/2026-12-23_milestone_b_llff.md)); other cells pending |
 | Pose leakage | How many dB are lost going from full-view COLMAP poses to honest poses | pending |
 | Scene types | Gain of each prior over no prior, per scene type, with the number of scenes it hurt | pending |
 | Ablations | Confidence weighting on/off, λ sweep, initialisation, training-pose refinement | pending |
@@ -125,7 +125,7 @@ This figure comes from `scripts/demo_synthetic.py`, which runs both protocols on
 
 ```bash
 pip install -e ".[dev]"
-python -m pytest            # 43 tests
+python -m pytest            # 59 tests
 python scripts/demo_synthetic.py
 ```
 
@@ -137,7 +137,7 @@ Step-by-step commands for Kaggle and Colab are in [docs/RUNNING_ON_GPU.md](docs/
 python scripts/make_splits.py           --dataset llff --views 3 6 9   # split files
 python scripts/estimate_vggt.py         --dataset llff --views 3 6 9   # honest poses + multi-view depth
 python scripts/precompute_mono_depth.py --dataset llff --views 3 6 9   # monocular depth
-python scripts/run_sweep.py             --dataset llff --views 3 --seeds 0 1 2   # the 2 x 3 grid
+python scripts/run_sweep.py             --dataset llff --views 3 --seeds 0 1 2   # the 2 x 4 grid
 python scripts/aggregate.py                                            # tables
 ```
 
@@ -145,7 +145,7 @@ A single run:
 
 ```bash
 python scripts/train.py --dataset llff --scenes fern --n-views 3 \
-    --pose-source vggt --depth-prior vggt
+    --pose-source vggt --depth-prior vggt_conf
 ```
 
 Every option of `ExperimentConfig` (`fewview3d/experiment.py`) is a command-line flag; `python scripts/train.py --help` lists them.
@@ -185,7 +185,7 @@ docs/                 RUNNING_ON_GPU.md, RESEARCH_LOG.md
 
 - [ ] First GPU run: full-view 3DGS on LLFF `fern`, compare with published numbers to validate the gsplat path
 - [ ] Vanilla 3DGS at 3/6/9 views on LLFF, 3 seeds (reproduce the few-view failure)
-- [ ] The 2 × 3 grid on LLFF, then Mip-NeRF 360
+- [ ] The 2 × 4 grid on LLFF, then Mip-NeRF 360
 - [ ] λ and confidence ablations on one scene, then all scenes
 - [ ] Published baselines on the same splits: FSGS, InstantSplat, AnySplat
 - [ ] DTU for geometric accuracy; Depth Anything 3 as a second multi-view prior

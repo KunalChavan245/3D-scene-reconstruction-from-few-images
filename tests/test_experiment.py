@@ -64,7 +64,7 @@ def test_densification_changes_the_number_of_gaussians(world):
     assert res["stats"]["n_gaussians"] != res["diagnostics"]["n_init_points"]
 
 
-@pytest.mark.parametrize("prior", ["mono", "vggt"])
+@pytest.mark.parametrize("prior", ["mono", "vggt", "vggt_conf"])
 def test_depth_priors_with_colmap_poses(world, tmp_path, prior):
     scene, depth, split = world
     pdir = write_priors(tmp_path, scene, depth, split)
@@ -148,7 +148,7 @@ def test_confidence_weighting_protects_against_a_bad_depth_region(world, tmp_pat
     damage geometry when confidence is ignored and not when it is used."""
     scene, depth, split = world
     pdir = write_priors(tmp_path, scene, depth, split, bad_region=True)
-    base = dict(pose_source="vggt", depth_prior="vggt", lambda_depth=1.0, **{**FAST, "max_steps": 300})
+    base = dict(pose_source="vggt", depth_prior="vggt_conf", lambda_depth=1.0, **{**FAST, "max_steps": 300})
     losses = {}
     for mode in ("none", "threshold"):
         cfg = ExperimentConfig(conf_mode=mode, conf_lo_q=0.3, **base)
@@ -194,3 +194,31 @@ def test_training_loop_resets_opacity(world, tmp_path):
     assert res["stats"]["opacity_resets"] == 2  # steps 70 and 140
     opac = torch.sigmoid(torch.load(tmp_path / "run" / "gaussians.pt")["opacities"])
     assert opac.max() <= cfg.prune_opa * 2.0 + 1e-6
+
+
+def test_plain_vggt_prior_ignores_confidence_and_unknown_names_fail(world, tmp_path):
+    scene, depth, split = world
+    pdir = write_priors(tmp_path, scene, depth, split, bad_region=True)
+    base = dict(pose_source="vggt", lambda_depth=1.0, conf_mode="threshold", conf_lo_q=0.3,
+                **{**FAST, "max_steps": 100})
+    plain = run_experiment(scene, split, ExperimentConfig(depth_prior="vggt", **base), prior_dir=pdir, log=None)
+    flat = run_experiment(scene, split, ExperimentConfig(depth_prior="vggt_conf", **{**base, "conf_mode": "none"}),
+                          prior_dir=pdir, log=None)
+    assert plain["diagnostics"]["conf_mode_used"] == "none"
+    assert plain["metrics"]["psnr"] == pytest.approx(flat["metrics"]["psnr"], abs=1e-4)
+    with pytest.raises(ValueError, match="unknown depth_prior"):
+        run_experiment(scene, split, ExperimentConfig(depth_prior="vggt-conf", **FAST), prior_dir=pdir, log=None)
+
+
+def test_depth_losses_ignore_uncovered_pixels():
+    from fewview3d.losses import confidence_depth_loss, pearson_depth_loss
+
+    torch.manual_seed(0)
+    prior = torch.rand(8, 8) + 1.0
+    rendered = (2.0 * prior).clone()
+    rendered[:2] = 0.0  # empty pixels: alpha-normalised depth is 0 there
+    covered = torch.ones(8, 8)
+    covered[:2] = 0.0
+    assert confidence_depth_loss(rendered, prior, covered, "scale_shift").item() < 1e-5
+    assert pearson_depth_loss(rendered, 1.0 / prior, mask=covered).item() < 1e-5
+    assert pearson_depth_loss(rendered, 1.0 / prior).item() > 0.5

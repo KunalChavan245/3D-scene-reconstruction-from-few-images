@@ -102,6 +102,7 @@ class ExperimentConfig:
     test_pose_refine: str = "auto"  # auto (= on, for every pose source) | on | off
     pose_refine_steps: int = 200
     pose_refine_lr: float = 2e-3
+    pose_refine_focal: bool = False  # also tune the test camera's focal length (diagnostic, see reeval_saved.py)
     with_lpips: bool = True
     save_renders: bool = True
     save_gaussians: bool = True  # write gaussians.pt (about 60 MB per run at 250k Gaussians)
@@ -289,7 +290,7 @@ CHECKPOINT_VERSION = 1
 # Fields that do not change what training computes, so a checkpoint stays valid if they differ.
 _RESUME_IGNORED = {
     "ckpt_every", "resume", "keep_checkpoint", "device", "backend",
-    "test_pose_refine", "pose_refine_steps", "pose_refine_lr", "with_lpips", "save_renders", "save_gaussians",
+    "test_pose_refine", "pose_refine_steps", "pose_refine_lr", "pose_refine_focal", "with_lpips", "save_renders", "save_gaussians",
 }
 
 
@@ -544,25 +545,27 @@ def evaluate(params, test: Views, cfg: ExperimentConfig, refine: bool, out_dir: 
     frozen = {k: v.detach() for k, v in params.items()}
     per_image = []
     for i, name in enumerate(test.names):
-        w2c = test.w2c[i]
+        w2c, K = test.w2c[i], test.K[i]
         row = {"name": name}
         if refine:
             with torch.no_grad():
                 rgb0, _, _, _ = render(frozen, w2c[None], test.K[i][None], W, H, sh_degree=sh_deg, backend=backend)
             row["psnr_before_refine"] = image_metrics(rgb0[0], test.images[i], with_lpips=False)["psnr"]
             w2c, info = refine_camera_pose(
-                frozen, w2c, test.K[i], test.images[i], steps=cfg.pose_refine_steps, lr=cfg.pose_refine_lr,
-                sh_degree=sh_deg, backend=backend, lambda_dssim=cfg.lambda_dssim,
+                frozen, w2c, K, test.images[i], steps=cfg.pose_refine_steps, lr=cfg.pose_refine_lr,
+                sh_degree=sh_deg, backend=backend, lambda_dssim=cfg.lambda_dssim, refine_focal=cfg.pose_refine_focal,
             )
+            K = info.pop("K", K)
             row.update(info)
         with torch.no_grad():
-            rgb, depth, _, _ = render(frozen, w2c[None], test.K[i][None], W, H, sh_degree=sh_deg, backend=backend)
+            rgb, depth, _, _ = render(frozen, w2c[None], K[None], W, H, sh_degree=sh_deg, backend=backend)
         row.update(image_metrics(rgb[0], test.images[i], with_lpips=cfg.with_lpips))
         per_image.append(row)
         if out_dir is not None and cfg.save_renders:
             _save_png(out_dir / "renders" / f"{Path(name).stem}.png", rgb[0])
             np.save(out_dir / "renders" / f"{Path(name).stem}_depth.npy", depth[0].cpu().numpy().astype(np.float32))
-    summary = {k: _mean([r.get(k) for r in per_image]) for k in ("psnr", "ssim", "lpips", "psnr_before_refine")}
+    summary = {k: _mean([r.get(k) for r in per_image]) for k in ("psnr", "ssim", "lpips", "psnr_before_refine", "focal_scale")}
+    summary = {k: v for k, v in summary.items() if v is not None or k != "focal_scale"}
     return {"mean": summary, "per_image": per_image, "pose_refined": refine}
 
 
@@ -625,6 +628,9 @@ def run_experiment(
         "metrics": metrics["mean"],
         "pose_refined": metrics["pose_refined"],
         "per_image": metrics["per_image"],
+        # The test cameras before test-pose refinement, so scripts/reeval_saved.py can re-score
+        # a saved run (gaussians.pt) without rebuilding the protocol.
+        "test_cameras": {"w2c": test.w2c.cpu().tolist(), "K": test.K.cpu().tolist()},
     }
     if out is not None:
         (out / "results.json").write_text(json.dumps(result, indent=2))

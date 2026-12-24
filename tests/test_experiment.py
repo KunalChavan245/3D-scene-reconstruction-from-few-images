@@ -254,3 +254,48 @@ def test_colmap_poses_with_the_vggt_point_cloud_control(world, tmp_path):
     assert diag["init"] == "prior" and np.abs(xyz - ref).max() < 1e-4
     res = run_experiment(scene, split, cfg, prior_dir=pdir, log=None)
     assert res["metrics"]["psnr"] > 20
+
+
+def test_reeval_saved_run_reproduces_and_tunes_focal(world, tmp_path):
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    from reeval_saved import reeval_run
+
+    scene, depth, split = world
+    pdir = write_priors(tmp_path, scene, depth, split, pose_noise=0.03)
+    cfg = ExperimentConfig(pose_source="vggt", **{**FAST, "pose_refine_steps": 60})
+    out = tmp_path / "run"
+    res = run_experiment(scene, split, cfg, out_dir=out, prior_dir=pdir, log=None)
+    assert len(res["test_cameras"]["w2c"]) == len(split["test"])
+    variants = {"none": (False, 0, False), "standard": (True, 60, False), "long+focal": (True, 120, True)}
+    rec = reeval_run(out, scene, torch.device("cpu"), variants=variants, log=None)
+    v = rec["variants"]
+    assert abs(v["standard"]["psnr"] - res["metrics"]["psnr"]) < 1e-3  # same cameras, same steps: same score
+    assert abs(v["none"]["psnr"] - res["metrics"]["psnr_before_refine"]) < 1e-3
+    assert v["long+focal"]["psnr"] >= v["standard"]["psnr"] - 1e-3
+    assert 0.8 < v["long+focal"]["focal_scale"] < 1.25
+    assert (out / "reeval.json").exists()
+
+
+def test_focal_refinement_recovers_a_wrong_focal(world):
+    from fewview3d.experiment import _to_views, train_gaussians
+    from fewview3d.pose_refine import refine_camera_pose
+    from fewview3d.render import render
+
+    scene, depth, split = world
+    tr = split["train"]
+    train = _to_views(scene.images[tr], scene.K[tr], scene.w2c[tr], [scene.names[i] for i in tr], "cpu")
+    params, _, _ = train_gaussians(train, (scene.points, scene.points_rgb), ExperimentConfig(**FAST), log=None)
+    i = split["test"][0]
+    K = torch.as_tensor(scene.K[i], dtype=torch.float32)
+    w2c = torch.as_tensor(scene.w2c[i], dtype=torch.float32)
+    H, W = scene.images.shape[1:3]
+    with torch.no_grad():
+        target = render({k: v.detach() for k, v in params.items()}, w2c[None], K[None], W, H, sh_degree=0)[0][0]
+    K_wrong = K.clone()
+    K_wrong[0, 0] *= 1.04
+    K_wrong[1, 1] *= 1.04
+    _, info = refine_camera_pose(params, w2c, K_wrong, target, steps=150, lr=2e-3, refine_focal=True)
+    assert abs(info["focal_scale"] * 1.04 - 1.0) < 0.015
+    assert info["loss_after"] < info["loss_before"]

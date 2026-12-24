@@ -63,7 +63,14 @@ One entry per working session: what was run, the exact command, the result, and 
 - `aggregate.py` gains the table "Depth priors with matched initialisation": COLMAP poses + VGGT init (`init-prior` runs) next to VGGT poses + VGGT init, each prior with ΔPSNR against its own no-prior run.
 - The follow-up cells `colmap:mono:prior`, `colmap:vggt:prior`, `colmap:vggt_conf:prior` (72 runs) are checked end to end on CPU. Steps: [RENTED_GPU_MATCHED_INIT.md](RENTED_GPU_MATCHED_INIT.md), with the one-shot container setup `scripts/setup_rented_gpu.sh`.
 
+## 2026-12-24: Matched-initialisation follow-up done (72 runs)
+
+- kunal ran `colmap:{mono,vggt,vggt_conf}:prior` on a second 8× RTX 4090 machine, reusing the Milestone C VGGT priors; aggregated with the 192 earlier runs. Table and reading: [results/2026-12-23_milestone_c_llff_3views.md](results/2026-12-23_milestone_c_llff_3views.md#follow-up-depth-priors-with-matched-initialisation-72-runs-2026-12-24).
+- With both pose sources starting from the VGGT point cloud, mono gains +0.96 dB under COLMAP poses vs +0.67 under VGGT poses (it was +1.31 vs +0.67 with sparse SfM init), so most of the earlier difference was initialisation.
+- With matched initialisation and the mono prior, COLMAP and VGGT poses are 0.08 dB apart in PSNR (17.77 vs 17.85); SSIM / LPIPS still favour VGGT poses at every prior.
+- Prior ranking mono > vggt > vggt_conf (PSNR) holds under both pose sources; confidence weighting costs 0.28 to 0.34 dB against uniform weights.
+
 ## Next
 
-- Run the matched-initialisation follow-up ([RENTED_GPU_MATCHED_INIT.md](RENTED_GPU_MATCHED_INIT.md)), and check why confidence weighting hurts (weight maps vs where the prior helps; `threshold` mode).
+- Check why confidence weighting hurts (weight maps vs where the prior helps; `threshold` mode).
 - Test whether the findings hold where poses are hard: a wide-baseline / 360° dataset (Mip-NeRF 360) and 6 / 9 views.

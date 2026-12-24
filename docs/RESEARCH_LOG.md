@@ -83,8 +83,17 @@ One entry per working session: what was run, the exact command, the result, and 
 - Run names end in `_poseopt` (or `_poseopt-lr<x>` for a non-default learning rate), which keeps these runs out of the main tables. `aggregate.py` adds the table "Refining the training poses during optimisation" (fixed vs refined, PSNR with and without test-pose refinement, training-pose rotation error before and after). `plot_results.py` draws it (`*_poseopt.png`) and takes `--views` for files holding several view counts.
 - One session, 1,164 runs: [RENTED_GPU_POSEOPT_VIEWS.md](RENTED_GPU_POSEOPT_VIEWS.md), launched with `scripts/sweep_poseopt_and_views.sh`.
 
+## 2026-12-24: Training-pose refinement and view counts done (1,164 runs)
+
+- kunal ran the whole session on one GPU.ai 8× RTX 4090 machine with a wrapper around the guide (setup, priors, one smoke run, 16 shards, tables, zips): 05:35 to 12:09, no errors. Tables, charts and reading: [results/2026-12-24_poseopt_and_views.md](results/2026-12-24_poseopt_and_views.md).
+- Cost of honest poses (same VGGT init, no prior, test poses refined): LLFF −0.37 / +0.63 / +0.93 dB at 3 / 6 / 9 views, Mip-NeRF 360 +0.88 / +1.82 dB at 12 / 24 views; before test-pose refinement +0.60 / +2.33 / +2.93 and +2.27 / +4.72. VGGT's rotation error does not grow with views. The Milestone C reading "honest poses cost nothing on LLFF" holds only at 3 views.
+- Training-pose refinement at Mip-NeRF 360 12v: VGGT poses +0.67 dB, COLMAP poses +0.09; gap 0.87 → 0.29 dB. Rotation error against COLMAP barely moves (0.77° → 0.69°; 1.27° at 10× learning rate). At LLFF 3v both pose sources gain about the same (+0.32 to +0.40).
+- Priors: mono ≥ VGGT depth > confidence-weighted everywhere on PSNR; gains shrink with views.
+- Reruns of earlier cells agree within 0.13 dB.
+- `scripts/plot_pose_cost.py` draws the cost of honest poses across datasets and view counts.
+
 ## Next
 
 - Check why confidence weighting hurts (weight maps vs where the prior helps; `threshold` mode).
-- Training-pose refinement (optimise the 12 training cameras jointly with the Gaussians) under VGGT poses: does it close the 0.88 dB Mip-NeRF 360 gap?
-- Mip-NeRF 360 at 24 views (the FSGS / DNGaussian setting) and LLFF at 6 / 9 views, to show how the pose cost changes with view count.
+- Training-pose refinement at Mip-NeRF 360 24 views (the largest gap, 1.82 dB), if it fits Kaggle's free GPU.
+- Check how much of the measured cost comes from evaluating against COLMAP test cameras (longer test-pose refinement, train-view PSNR).

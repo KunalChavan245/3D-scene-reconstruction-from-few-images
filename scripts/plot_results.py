@@ -2,11 +2,14 @@
 
     python scripts/plot_results.py results/RESULTS.md --out docs/results/figures --prefix llff_3v
 
-Writes three PNGs:
+Writes up to four PNGs (a chart whose table is missing is skipped):
   <prefix>_priors_psnr.png   PSNR (mean ± std over seeds) for every depth prior, one series per
                              pose/initialisation setting
   <prefix>_controls.png      the pose-leakage controls, PSNR with and without test-pose refinement
   <prefix>_pose_error.png    VGGT training-pose rotation error per scene
+  <prefix>_poseopt.png       PSNR with the training poses fixed vs refined during optimisation
+
+A RESULTS.md that holds several view counts (e.g. LLFF 6 and 9 views) needs --views to pick one.
 
 Only rows present in RESULTS.md are drawn; nothing is interpolated.
 """
@@ -39,10 +42,13 @@ def tables(md: str) -> dict[str, list[list[str]]]:
     return {k: v[1:] for k, v in out.items() if v}  # drop the header row
 
 
+VIEWS: str | None = None  # set by --views: keep only rows of this view count
+
+
 def section(tabs: dict, prefix: str) -> list[list[str]]:
     for k, v in tabs.items():
         if k.startswith(prefix):
-            return v
+            return [r for r in v if VIEWS is None or (len(r) > 1 and r[1] == VIEWS)]
     return []
 
 
@@ -166,13 +172,66 @@ def plot_pose_error(tabs, title, path):
     return True
 
 
+def plot_poseopt(tabs, title, path):
+    import matplotlib.pyplot as plt
+
+    rows = section(tabs, "Refining the training poses")
+    pairs = {}  # (setting, prior) -> {"fixed": psnr, "refined": psnr}
+    for r in rows:
+        setting, prior, variant, psnr = r[2], r[3], r[4], mean_std(r[5])[0]
+        if variant in ("fixed", "refined") and psnr is not None:
+            pairs.setdefault((setting, prior), {})[variant] = psnr
+    pairs = {k: v for k, v in pairs.items() if len(v) == 2}
+    if not pairs:
+        return False
+    keys = sorted(pairs, key=lambda k: (SETTINGS.index(k[0]) if k[0] in SETTINGS else 99,
+                                        PRIORS.index(k[1]) if k[1] in PRIORS else 99))
+    labels = [f"{s.split(',')[0]}, {PRIOR_LABELS.get(p, p).split(chr(10))[0]}" for s, p in keys]
+    fixed = [pairs[k]["fixed"] for k in keys]
+    refined = [pairs[k]["refined"] for k in keys]
+    fig, ax = plt.subplots(figsize=(8.4, 1.0 + 0.6 * len(keys)), dpi=200)
+    ys = list(range(len(keys)))[::-1]
+    for y, a, b in zip(ys, fixed, refined):
+        ax.plot([a, b], [y, y], color="#bbbbbb", linewidth=2, zorder=1)
+    ax.scatter(fixed, ys, s=80, color=COLORS["series2"], edgecolor="white", linewidth=2, zorder=3,
+               label="training poses fixed")
+    ax.scatter(refined, ys, s=80, color=COLORS["series1"], edgecolor="white", linewidth=2, zorder=3,
+               label="training poses refined during optimisation")
+    for y, a, b in zip(ys, fixed, refined):
+        hi, lo = (b, a) if b >= a else (a, b)
+        ax.annotate(f"{hi:.2f}", (hi, y), xytext=(14, -3), textcoords="offset points", ha="left", color=TEXT, fontsize=8)
+        ax.annotate(f"{lo:.2f}", (lo, y), xytext=(-14, -3), textcoords="offset points", ha="right", color=TEXT2,
+                    fontsize=8)
+    lo, hi = min(fixed + refined), max(fixed + refined)
+    pad = max(hi - lo, 0.5) * 0.25
+    ax.set_xlim(lo - pad, hi + pad)
+    ax.set_yticks(ys, labels, color=TEXT)
+    ax.set_ylim(-0.7, len(keys) - 0.3)
+    ax.grid(axis="x", color=GRID, linewidth=0.8)
+    ax.set_axisbelow(True)
+    for sp in ("top", "right", "left", "bottom"):
+        ax.spines[sp].set_visible(False)
+    ax.tick_params(colors=TEXT2, length=0)
+    ax.set_xlabel("PSNR (dB), test poses refined, mean over scenes and seeds", color=TEXT2)
+    ax.set_title(title, color=TEXT, loc="left", fontsize=11)
+    ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.9 / (1.0 + 0.6 * len(keys)) - 0.15),
+              ncol=2, fontsize=9, labelcolor=TEXT)
+    fig.tight_layout()
+    fig.savefig(path, bbox_inches="tight")
+    plt.close(fig)
+    return True
+
+
 def main():
+    global VIEWS
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("results_md")
     p.add_argument("--out", default="results/figures")
     p.add_argument("--prefix", default="results")
     p.add_argument("--label", default="", help="dataset and views for the titles, e.g. 'LLFF, 3 views'")
+    p.add_argument("--views", type=int, default=None, help="only rows with this view count")
     args = p.parse_args()
+    VIEWS = None if args.views is None else str(args.views)
     tabs = tables(Path(args.results_md).read_text(encoding="utf-8"))
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -188,6 +247,9 @@ def main():
         written.append(f)
     f = out / f"{args.prefix}_pose_error.png"
     if plot_pose_error(tabs, f"VGGT training-pose rotation error vs full-view COLMAP{lab}", f):
+        written.append(f)
+    f = out / f"{args.prefix}_poseopt.png"
+    if plot_poseopt(tabs, f"Training poses fixed vs refined during optimisation{lab}", f):
         written.append(f)
     for f in written:
         print("wrote", f)

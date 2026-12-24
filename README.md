@@ -2,7 +2,7 @@
 
 **An honest-protocol study of few-view 3D Gaussian Splatting: when the camera poses come only from the 3 to 9 input photos, which depth prior actually helps, a monocular one or a multi-view one, and on which kinds of scene does each one hurt?**
 
-> **Status (23 Dec 2026).** Code tested on CPU (59 tests). The GPU path is validated on Kaggle: full-view fern matches published numbers (Milestone A), and vanilla 3DGS on LLFF at 3/6/9 views is done (Milestone B, [results](docs/results/2026-12-23_milestone_b_llff.md)). The prior and honest-pose grid at 3 views on LLFF is done too (Milestone C, [results](docs/results/2026-12-23_milestone_c_llff_3views.md)). Mip-NeRF 360 at 12 views is done as well ([results](docs/results/2026-12-24_mipnerf360_12views.md)): there, honest poses cost 0.65 to 0.88 dB. Other view counts are *pending*, and nothing here claims to beat another method.
+> **Status (23 Dec 2026).** Code tested on CPU (59 tests). The GPU path is validated on Kaggle: full-view fern matches published numbers (Milestone A), and vanilla 3DGS on LLFF at 3/6/9 views is done (Milestone B, [results](docs/results/2026-12-23_milestone_b_llff.md)). The prior and honest-pose grid at 3 views on LLFF is done too (Milestone C, [results](docs/results/2026-12-23_milestone_c_llff_3views.md)). Mip-NeRF 360 at 12 views is done as well ([results](docs/results/2026-12-24_mipnerf360_12views.md)): there, honest poses cost 0.65 to 0.88 dB. Other view counts are *pending*, and nothing here claims to beat another method. **The key tables, charts and renders are in [Results](#5-results) below.**
 
 ---
 
@@ -104,14 +104,120 @@ Both real datasets ship with COLMAP reconstructions, which serve as the leaky po
 
 ## 5. Results
 
-**LLFF at 3 views: done** ([Milestone C](docs/results/2026-12-23_milestone_c_llff_3views.md)). After each GPU sweep, `python scripts/aggregate.py` writes `results/RESULTS.md` and `results/results.csv`, and the tables go here.
+All numbers below come from GPU runs on real data (gsplat, 10k steps, 3 seeds per cell, mean ± std over seeds where shown). The full tables, per-scene breakdowns and notes are on the detailed pages:
+[Milestone B (LLFF baseline)](docs/results/2026-12-23_milestone_b_llff.md) ·
+[Milestone C + matched initialisation (LLFF, 3 views)](docs/results/2026-12-23_milestone_c_llff_3views.md) ·
+[Mip-NeRF 360, 12 views](docs/results/2026-12-24_mipnerf360_12views.md).
 
-| Table | Question it answers | Status |
-|---|---|---|
-| Main table | PSNR / SSIM / LPIPS for all eight cells at each view count | vanilla 3DGS with COLMAP poses done at 3/6/9 views ([Milestone B](docs/results/2026-12-23_milestone_b_llff.md)); seven cells plus a control done at 3 views ([Milestone C](docs/results/2026-12-23_milestone_c_llff_3views.md)); 6/9 views pending |
-| Pose leakage | How many dB are lost going from full-view COLMAP poses to honest poses | LLFF 3 views done: none lost (honest poses +1.29 dB without a prior, mostly from initialisation; see the controls) |
-| Scene types | Gain of each prior over no prior, per scene type, with the number of scenes it hurt | LLFF 3 views done |
-| Ablations | Confidence weighting on/off, λ sweep, initialisation, training-pose refinement | confidence on/off and initialisation control done at LLFF 3 views; λ sweep and training-pose refinement pending |
+Terms used in the tables:
+- **COLMAP poses**: the usual (leaky) protocol, camera poses from COLMAP run on *all* images of the scene, test images included.
+- **VGGT poses** (honest): poses estimated by VGGT-1B from the training views only.
+- **SfM init / VGGT init**: the Gaussians start from COLMAP's sparse points or from VGGT's dense point cloud.
+- **Depth priors**: `mono` = Depth Anything V2 (Pearson loss), `vggt` = VGGT depth, `vggt_conf` = VGGT depth weighted by its confidence.
+- Test poses are refined on every run (test-pose refinement); the "not refined" columns show the score before that step.
+
+### Main findings so far
+
+1. **Whether honest poses hurt depends on the scene geometry.** On forward-facing LLFF scenes VGGT's poses are within 0.33° of COLMAP and cost nothing. On 360° Mip-NeRF 360 scenes (errors 0.30° to 1.44°) they cost 0.88 dB PSNR at the same initialisation (18.30 vs 17.42) and 0.08 SSIM.
+2. **Evaluation choices can hide or flip that cost.** On LLFF, honest poses look 1.29 dB *better* than COLMAP poses, but most of that comes from the denser VGGT initialisation, not from the poses. On Mip-NeRF 360, test-pose refinement hides two thirds of the pose cost (2.27 dB before refinement, 0.88 dB after).
+3. **Depth priors: monocular ≥ VGGT depth > confidence-weighted VGGT depth**, on both datasets and both pose sources. Confidence weighting never beat uniform weights. Gains are +0.19 to +0.96 dB on LLFF at 3 views (matched initialisation) and only +0.02 to +0.24 dB on Mip-NeRF 360 at 12 views.
+
+### LLFF baseline: plain 3DGS, COLMAP poses, no prior (Milestone B)
+
+| Views | PSNR ↑ | SSIM ↑ | LPIPS ↓ |
+|---|---|---|---|
+| 3 | 15.53 ± 0.20 | 0.465 ± 0.004 | 0.420 ± 0.005 |
+| 6 | 20.11 ± 0.19 | 0.678 ± 0.006 | 0.265 ± 0.005 |
+| 9 | 22.07 ± 0.16 | 0.761 ± 0.004 | 0.213 ± 0.004 |
+
+8 scenes × 3 seeds per row.
+
+### LLFF, 3 views: pose source × depth prior (Milestone C)
+
+| Poses | Depth prior | PSNR ↑ | SSIM ↑ | LPIPS ↓ |
+|---|---|---|---|---|
+| COLMAP | none | 15.89 ± 0.10 | 0.480 ± 0.003 | 0.410 ± 0.003 |
+| COLMAP | mono | 17.20 ± 0.07 | 0.543 ± 0.005 | 0.364 ± 0.005 |
+| COLMAP | vggt_conf | 16.50 ± 0.10 | 0.517 ± 0.008 | 0.383 ± 0.007 |
+| VGGT | none | 17.17 ± 0.05 | 0.578 ± 0.001 | 0.318 ± 0.001 |
+| VGGT | mono | **17.85 ± 0.04** | 0.596 ± 0.001 | 0.304 ± 0.001 |
+| VGGT | vggt | 17.71 ± 0.04 | **0.604 ± 0.001** | **0.298 ± 0.001** |
+| VGGT | vggt_conf | 17.37 ± 0.04 | 0.589 ± 0.001 | 0.309 ± 0.001 |
+
+(COLMAP poses start from SfM points, VGGT poses from the VGGT point cloud. The COLMAP + VGGT-depth cell was not run.)
+
+### Pose source vs initialisation vs test-pose refinement (no depth prior)
+
+| Setting | LLFF 3 views, refined | LLFF 3 views, not refined | Mip-NeRF 360 12 views, refined | Mip-NeRF 360 12 views, not refined |
+|---|---|---|---|---|
+| COLMAP poses, SfM init | 15.89 | 15.79 | 18.07 | 18.03 |
+| COLMAP poses, VGGT init | 16.80 | 16.67 | 18.30 | 18.23 |
+| VGGT poses, VGGT init | 17.17 | 16.07 | 17.42 | 15.96 |
+
+PSNR, mean over 8 LLFF / 7 Mip-NeRF 360 scenes and 3 seeds.
+
+<p>
+<img src="docs/results/figures/llff_3v_controls.png" width="49%" alt="LLFF 3 views: pose source vs initialisation vs test-pose refinement">
+<img src="docs/results/figures/mipnerf360_12v_controls.png" width="49%" alt="Mip-NeRF 360 12 views: pose source vs initialisation vs test-pose refinement">
+</p>
+
+### Depth priors with matched initialisation (both pose sources start from the VGGT point cloud)
+
+| Setting | Depth prior | LLFF 3v PSNR | Δ vs no prior | Mip-NeRF 360 12v PSNR | Δ vs no prior |
+|---|---|---|---|---|---|
+| COLMAP poses, VGGT init | none | 16.80 ± 0.06 | — | 18.30 ± 0.04 | — |
+| COLMAP poses, VGGT init | mono | 17.77 ± 0.01 | +0.96 | 18.53 ± 0.04 | +0.23 |
+| COLMAP poses, VGGT init | vggt | 17.53 ± 0.06 | +0.73 | 18.44 ± 0.02 | +0.14 |
+| COLMAP poses, VGGT init | vggt_conf | 17.25 ± 0.08 | +0.45 | 18.32 ± 0.01 | +0.02 |
+| VGGT poses, VGGT init | none | 17.17 ± 0.05 | — | 17.42 ± 0.01 | — |
+| VGGT poses, VGGT init | mono | 17.85 ± 0.04 | +0.67 | 17.66 ± 0.02 | +0.24 |
+| VGGT poses, VGGT init | vggt | 17.71 ± 0.04 | +0.54 | 17.51 ± 0.03 | +0.09 |
+| VGGT poses, VGGT init | vggt_conf | 17.37 ± 0.04 | +0.19 | 17.45 ± 0.03 | +0.03 |
+
+<p>
+<img src="docs/results/figures/llff_3v_priors_psnr.png" width="49%" alt="LLFF 3 views: PSNR per depth prior">
+<img src="docs/results/figures/mipnerf360_12v_priors_psnr.png" width="49%" alt="Mip-NeRF 360 12 views: PSNR per depth prior">
+</p>
+
+### Mip-NeRF 360, 12 views: pose source × depth prior
+
+| Poses | Depth prior | PSNR ↑ | SSIM ↑ | LPIPS ↓ |
+|---|---|---|---|---|
+| COLMAP | none | 18.07 ± 0.04 | 0.510 ± 0.001 | 0.399 ± 0.002 |
+| COLMAP | mono | **18.44 ± 0.10** | **0.525 ± 0.001** | **0.387 ± 0.001** |
+| COLMAP | vggt_conf | 18.29 ± 0.04 | 0.523 ± 0.001 | 0.390 ± 0.001 |
+| VGGT | none | 17.42 ± 0.01 | 0.428 ± 0.001 | 0.424 ± 0.000 |
+| VGGT | mono | 17.66 ± 0.02 | 0.436 ± 0.000 | 0.417 ± 0.001 |
+| VGGT | vggt | 17.51 ± 0.03 | 0.436 ± 0.001 | 0.415 ± 0.001 |
+| VGGT | vggt_conf | 17.45 ± 0.03 | 0.434 ± 0.001 | 0.417 ± 0.001 |
+
+7 scenes (bicycle, bonsai, counter, garden, kitchen, room, stump) × 3 seeds. Every 8th image is held out for testing.
+
+### How accurate are the honest poses?
+
+Mean rotation error of VGGT's training poses against full-view COLMAP:
+
+| Dataset | Views | Range over scenes | Worst scene |
+|---|---|---|---|
+| LLFF | 3 | 0.04° to 0.33° | leaves, orchids (0.33°) |
+| Mip-NeRF 360 | 12 | 0.30° to 1.44° | stump (1.44°) |
+
+<p>
+<img src="docs/results/figures/llff_3v_pose_error.png" width="49%" alt="LLFF 3 views: VGGT rotation error per scene">
+<img src="docs/results/figures/mipnerf360_12v_pose_error.png" width="49%" alt="Mip-NeRF 360 12 views: VGGT rotation error per scene">
+</p>
+
+### Render comparisons
+
+One held-out test view, seed 0. Rows: COLMAP poses + SfM init, COLMAP poses + VGGT init, VGGT poses + VGGT init. Columns: ground truth, then each depth prior, with the rendered inverse depth underneath and that image's PSNR in the label. With the same VGGT initialisation, the VGGT-pose renders are softer (bicycle: 16.46 dB vs 18.01 dB with COLMAP poses, no prior). The other five scenes are on the [Mip-NeRF 360 page](docs/results/2026-12-24_mipnerf360_12views.md#render-comparisons).
+
+![Mip-NeRF 360 bicycle, 12 views: renders per pose source and depth prior](docs/results/figures/mipnerf360_12v_bicycle_renders.jpg)
+
+![Mip-NeRF 360 stump, 12 views: renders per pose source and depth prior](docs/results/figures/mipnerf360_12v_stump_renders.jpg)
+
+### Still to run
+
+Training-pose refinement during optimisation (does it remove the 0.88 dB on Mip-NeRF 360?), Mip-NeRF 360 at 24 views, and LLFF at 6 and 9 views with the full grid. All three are prepared as one GPU session: [docs/RENTED_GPU_POSEOPT_VIEWS.md](docs/RENTED_GPU_POSEOPT_VIEWS.md).
 
 ### Sandbox check (not a result)
 
@@ -125,7 +231,7 @@ This figure comes from `scripts/demo_synthetic.py`, which runs both protocols on
 
 ```bash
 pip install -e ".[dev]"
-python -m pytest            # 59 tests
+python -m pytest
 python scripts/demo_synthetic.py
 ```
 

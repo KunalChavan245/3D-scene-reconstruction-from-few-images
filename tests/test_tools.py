@@ -110,6 +110,50 @@ def test_matched_init_prior_table(tmp_path):
     assert "| llff | 3 | colmap | mono | 31.00 ± 0.00 |" in text  # the untagged run stays in the main table
 
 
+def test_training_pose_table_and_chart(tmp_path):
+    # (pose, prior, tag, psnr, psnr before test-pose refinement, rot err before, rot err after), made up
+    for scene, bump in (("fern", 0.0), ("room", 2.0)):
+        for pose, prior, tag, psnr, raw, rot, rot_after in [
+            ("vggt", "none", "", 18.0, 16.0, 1.0, None), ("vggt", "none", "poseopt", 19.0, 18.0, 1.0, 0.5),
+            ("vggt", "none", "poseopt-lr0.001", 18.5, 17.0, 1.0, 0.8),
+            ("colmap", "none", "init-prior", 20.0, 19.5, None, None),
+            ("colmap", "none", "init-prior_poseopt", 19.8, 19.0, None, 0.1),
+            ("vggt", "mono", "poseopt", 25.0, 25.0, 1.0, 0.5),  # no fixed counterpart: left out
+        ]:
+            run = f"pose-{pose}_prior-{prior}_3v_seed0" + (f"_{tag}" if tag else "")
+            d = tmp_path / "outputs" / "llff" / scene / run
+            d.mkdir(parents=True)
+            diag = {}
+            if rot is not None:
+                diag["train_pose_error"] = {"rot_err_deg_mean": rot, "rel_centre_err_mean": 0.01}
+            if rot_after is not None:
+                diag["train_pose_error_after_opt"] = {"rot_err_deg_mean": rot_after, "rel_centre_err_mean": 0.01}
+            d.joinpath("results.json").write_text(json.dumps({
+                "scene": scene, "config": {"n_views": 3, "pose_source": pose, "depth_prior": prior, "seed": 0},
+                "stats": {"n_gaussians": 10}, "pose_refined": True, "diagnostics": diag,
+                "metrics": {"psnr": psnr + bump, "ssim": 0.5, "lpips": 0.3, "psnr_before_refine": raw + bump}}))
+    text = report(collect(tmp_path / "outputs"))
+    assert "| llff | 3 | VGGT poses, VGGT init | none | fixed | 19.00 | — | 17.00 | 1.00 | 2 |" in text
+    assert "| llff | 3 | VGGT poses, VGGT init | none | refined | 20.00 | +1.00 | 19.00 | 0.50 | 2 |" in text
+    assert "| llff | 3 | VGGT poses, VGGT init | none | refined (lr 0.001) | 19.50 | +0.50 | 18.00 | 0.80 | 2 |" in text
+    assert "| llff | 3 | COLMAP poses, VGGT init | none | fixed | 21.00 | — | 20.50 | — | 2 |" in text
+    assert "| llff | 3 | COLMAP poses, VGGT init | none | refined | 20.80 | -0.20 | 20.00 | 0.10 | 2 |" in text
+    assert "| mono |" not in text.split("## Refining the training poses")[1].split("##")[0]
+    assert "2 runs." in text  # poseopt runs stay out of the main tables
+    md = tmp_path / "RESULTS.md"
+    md.write_text(text)
+    _run("plot_results.py", md, "--out", tmp_path / "fig", "--prefix", "t", "--views", 3)
+    assert (tmp_path / "fig" / "t_poseopt.png").stat().st_size > 10_000
+
+
+def test_poseopt_run_name():
+    from fewview3d.experiment import ExperimentConfig
+    assert ExperimentConfig(pose_source="vggt").run_name() == "pose-vggt_prior-none_3v_seed0"
+    assert ExperimentConfig(pose_source="vggt", optimize_train_poses=True).run_name().endswith("_seed0_poseopt")
+    assert ExperimentConfig(init="prior", optimize_train_poses=True, lr_pose=1e-3).run_name().endswith(
+        "_init-prior_poseopt-lr0.001")
+
+
 def _export_colmap(scene, root):
     (root / "images").mkdir(parents=True)
     (root / "sparse" / "0").mkdir(parents=True)

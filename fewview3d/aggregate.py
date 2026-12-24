@@ -39,6 +39,7 @@ def collect(outputs_root: str | Path) -> list[dict]:
         err = res["diagnostics"].get("train_pose_error")
         row["pose_rot_err_deg"] = err["rot_err_deg_mean"] if err else None
         row["pose_centre_err"] = err["rel_centre_err_mean"] if err else None
+        row["focal_rel_error"] = res["diagnostics"].get("focal_rel_error")
         after = res["diagnostics"].get("train_pose_error_after_opt")
         row["pose_rot_err_after_deg"] = after["rot_err_deg_mean"] if after else None
         row["pose_centre_err_after"] = after["rel_centre_err_mean"] if after else None

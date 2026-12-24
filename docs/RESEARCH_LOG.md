@@ -73,4 +73,4 @@ One entry per working session: what was run, the exact command, the result, and 
 ## Next
 
 - Check why confidence weighting hurts (weight maps vs where the prior helps; `threshold` mode).
-- Test whether the findings hold where poses are hard: a wide-baseline / 360° dataset (Mip-NeRF 360) and 6 / 9 views.
+- Test whether the findings hold where poses are hard: Mip-NeRF 360 at 12 views, all 11 cells (231 runs), steps in [RENTED_GPU_MIPNERF360.md](RENTED_GPU_MIPNERF360.md); then 6 / 9 views on LLFF.

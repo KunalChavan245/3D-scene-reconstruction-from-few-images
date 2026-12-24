@@ -80,7 +80,7 @@ def plot_priors(pts, title, path):
     import matplotlib.pyplot as plt
 
     settings = [s for s in SETTINGS if any((s, p) in pts for p in PRIORS)]
-    fig, ax = plt.subplots(figsize=(8.4, 4.6), dpi=200)
+    fig, ax = plt.subplots(figsize=(8.4, 5.0), dpi=200)
     off = {s: (i - (len(settings) - 1) / 2) * 0.22 for i, s in enumerate(settings)}
     for s in settings:
         xs, ys, es = [], [], []
@@ -99,7 +99,7 @@ def plot_priors(pts, title, path):
     ax.set_xticks(range(len(PRIORS)), [PRIOR_LABELS[p] for p in PRIORS], color=TEXT)
     _style(ax, "PSNR (dB), mean ± std over 3 seeds")
     ax.set_title(title, color=TEXT, loc="left", fontsize=11)
-    ax.legend(frameon=False, loc="lower right", fontsize=9, labelcolor=TEXT)
+    ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=3, fontsize=9, labelcolor=TEXT)
     fig.tight_layout()
     fig.savefig(path)
     plt.close(fig)

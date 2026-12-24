@@ -70,7 +70,15 @@ One entry per working session: what was run, the exact command, the result, and 
 - With matched initialisation and the mono prior, COLMAP and VGGT poses are 0.08 dB apart in PSNR (17.77 vs 17.85); SSIM / LPIPS still favour VGGT poses at every prior.
 - Prior ranking mono > vggt > vggt_conf (PSNR) holds under both pose sources; confidence weighting costs 0.28 to 0.34 dB against uniform weights.
 
+## 2026-12-24: Mip-NeRF 360 at 12 views done (231 runs)
+
+- kunal ran 11 cells × 7 scenes × 3 seeds on 8× RTX 4090, no errors. Tables, charts and reading: [results/2026-12-24_mipnerf360_12views.md](results/2026-12-24_mipnerf360_12views.md).
+- Honest poses now cost quality: VGGT poses 17.42 vs COLMAP 18.07 without a prior (0.88 dB with the same VGGT initialisation); before test-pose refinement 15.96 vs 18.23. On LLFF the sign was the other way.
+- VGGT 12-view rotation error 0.30 to 1.44 degrees (LLFF 3 views: 0.04 to 0.33).
+- Priors give +0.02 to +0.24 dB; ranking mono > vggt > vggt_conf again; confidence weighting again below uniform weights.
+
 ## Next
 
 - Check why confidence weighting hurts (weight maps vs where the prior helps; `threshold` mode).
-- Test whether the findings hold where poses are hard: Mip-NeRF 360 at 12 views, all 11 cells (231 runs), steps in [RENTED_GPU_MIPNERF360.md](RENTED_GPU_MIPNERF360.md); then 6 / 9 views on LLFF.
+- Training-pose refinement (optimise the 12 training cameras jointly with the Gaussians) under VGGT poses: does it close the 0.88 dB Mip-NeRF 360 gap?
+- Mip-NeRF 360 at 24 views (the FSGS / DNGaussian setting) and LLFF at 6 / 9 views, to show how the pose cost changes with view count.

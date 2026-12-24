@@ -2,7 +2,7 @@
 
 **An honest-protocol study of few-view 3D Gaussian Splatting: when the camera poses come only from the 3 to 9 input photos, which depth prior actually helps, a monocular one or a multi-view one, and on which kinds of scene does each one hurt?**
 
-> **Status (23 Dec 2026).** Code tested on CPU (59 tests). The GPU path is validated on Kaggle: full-view fern matches published numbers (Milestone A), and vanilla 3DGS on LLFF at 3/6/9 views is done (Milestone B, [results](docs/results/2026-12-23_milestone_b_llff.md)). The prior and honest-pose grid at 3 views on LLFF is done too (Milestone C, [results](docs/results/2026-12-23_milestone_c_llff_3views.md)). Other view counts and datasets are *pending*, and nothing here claims to beat another method.
+> **Status (23 Dec 2026).** Code tested on CPU (59 tests). The GPU path is validated on Kaggle: full-view fern matches published numbers (Milestone A), and vanilla 3DGS on LLFF at 3/6/9 views is done (Milestone B, [results](docs/results/2026-12-23_milestone_b_llff.md)). The prior and honest-pose grid at 3 views on LLFF is done too (Milestone C, [results](docs/results/2026-12-23_milestone_c_llff_3views.md)). Mip-NeRF 360 at 12 views is done as well ([results](docs/results/2026-12-24_mipnerf360_12views.md)): there, honest poses cost 0.65 to 0.88 dB. Other view counts are *pending*, and nothing here claims to beat another method.
 
 ---
 

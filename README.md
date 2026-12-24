@@ -217,7 +217,7 @@ One held-out test view, seed 0. Rows: COLMAP poses + SfM init, COLMAP poses + VG
 
 ### Still to run
 
-Training-pose refinement during optimisation (does it remove the 0.88 dB on Mip-NeRF 360?), Mip-NeRF 360 at 24 views, and LLFF at 6 and 9 views with the full grid.
+Training-pose refinement during optimisation (does it remove the 0.88 dB on Mip-NeRF 360?), Mip-NeRF 360 at 24 views, and LLFF at 6 and 9 views with the full grid. All three are prepared as one GPU session: [docs/RENTED_GPU_POSEOPT_VIEWS.md](docs/RENTED_GPU_POSEOPT_VIEWS.md).
 
 ### Sandbox check (not a result)
 
@@ -231,7 +231,7 @@ This figure comes from `scripts/demo_synthetic.py`, which runs both protocols on
 
 ```bash
 pip install -e ".[dev]"
-python -m pytest            # 59 tests
+python -m pytest
 python scripts/demo_synthetic.py
 ```
 

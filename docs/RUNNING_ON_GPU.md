@@ -116,10 +116,10 @@ A checkpoint takes roughly 3 x 236 bytes per Gaussian at SH degree 3 (parameters
     --pose-source vggt --depth-prior vggt_conf --conf-mode $M --tag conf-$M; done
 # refine the estimated training poses during optimisation
 !python scripts/train.py --dataset llff --scenes fern --n-views 3 --pose-source vggt --depth-prior vggt_conf \
-    --optimize-train-poses --tag poseopt
+    --optimize-train-poses
 ```
 
-Runs with a `--tag` are kept out of the main tables.
+Runs with a `--tag` are kept out of the main tables. So are runs with `--optimize-train-poses` (their names end in `_poseopt`) and runs with a non-default `--init` (`_init-...`).
 
 ## 7. What to send back
 

@@ -276,3 +276,18 @@ def test_sweep_shards_split_the_runs(tmp_path):
     assert "sweep: 2 runs in total" in outs[0] and "sweep: 1 runs in total" in outs[1]
     runs = sorted(p.parent.name for p in (work / "outputs/llff/fern").glob("*/results.json"))
     assert runs == [f"pose-colmap_prior-none_3v_seed{s}" for s in (0, 1, 2)]
+
+
+def test_plot_pose_cost(tmp_path):
+    md = tmp_path / "R.md"
+    md.write_text("## Pose leakage controls: pose source vs initialisation vs refinement\n\n"
+                  "| Dataset | Views | Setting | PSNR, test poses refined | PSNR, not refined | Scenes |\n|---|---|---|---|---|---|\n"
+                  "| llff | 6 | COLMAP poses, SfM init | 20.19 | 20.12 | 8 |\n"
+                  "| llff | 6 | COLMAP poses, VGGT init | 20.67 | 20.55 | 8 |\n"
+                  "| llff | 6 | VGGT poses, VGGT init | 20.04 | 18.22 | 8 |\n")
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from plot_pose_cost import gaps
+    g = gaps([md])
+    assert list(g) == [("llff", 6)] and abs(g[("llff", 6)][0] - 0.63) < 1e-9 and abs(g[("llff", 6)][1] - 2.33) < 1e-9
+    _run("plot_pose_cost.py", md, "--out", tmp_path / "c.png")
+    assert (tmp_path / "c.png").stat().st_size > 10_000

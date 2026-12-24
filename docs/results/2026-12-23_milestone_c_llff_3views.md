@@ -66,3 +66,28 @@ The by-scene-type version of this table is in the `RESULTS.md` inside kunal's ar
 - **Confidence weighting hurts.** Under VGGT poses `vggt_conf` gains +0.20 dB over no prior, the plain `vggt` prior +0.54, and `vggt_conf` is behind on all three metrics. The soft weighting (`fewview3d/losses.py`, `confidence_weights`) gives zero weight to the least confident 20% of pixels and ramps up to the 80th percentile; a plausible but unchecked explanation is that low confidence falls exactly where the scene is least constrained and a prior is most useful. Room is the exception where `vggt_conf` keeps most of the gain (+0.83 vs +1.18).
 - **Prior gains are smaller under VGGT poses** (mono +0.68 vs +1.31 under COLMAP poses). VGGT poses come with VGGT's dense initialisation, which already supplies much of the geometry a depth prior would add; COLMAP runs here start from sparse SfM points. The two pose rows are therefore not a clean test of whether priors matter more with honest poses.
 - **Cross-check with Milestone B.** The same leaky baseline (`colmap:none`, 3 views) scored 15.53 ± 0.20 on the Kaggle T4 in Milestone B, without test-pose refinement; here it is 15.79 before and 15.89 after refinement. The 0.26 dB difference before refinement is between different GPUs (T4 vs RTX 4090), software versions (PyTorch 2.11 vs 2.13) and code (main after PR #3 vs after PR #6); its cause has not been isolated.
+
+## Follow-up: depth priors with matched initialisation (72 runs, 2026-12-24)
+
+Run by kunal on a second rented 8× RTX 4090 machine (GPU.ai), code at main after PR #10 plus the LPIPS-weights fix (PR #11). Cells `colmap:mono:prior`, `colmap:vggt:prior`, `colmap:vggt_conf:prior` (COLMAP poses, VGGT point cloud as initialisation, the same VGGT priors as above: the Milestone C priors were uploaded and reused), 8 scenes × 3 seeds. The first launch stalled in evaluation (all 16 processes downloading the LPIPS weights at once); after a restart, 17 runs resumed from their step checkpoints and only redid the scoring. No errors. Aggregated together with the 192 runs above; the main table, leakage tables and per-scene tables are unchanged.
+
+| Setting | Depth prior | PSNR ↑ | SSIM ↑ | LPIPS ↓ | ΔPSNR vs no prior |
+|---|---|---|---|---|---|
+| COLMAP poses, VGGT init | none | 16.80 ± 0.06 | 0.539 ± 0.001 | 0.345 ± 0.001 | — |
+| COLMAP poses, VGGT init | mono | 17.77 ± 0.01 | 0.566 ± 0.001 | 0.324 ± 0.001 | +0.96 |
+| COLMAP poses, VGGT init | vggt | 17.53 ± 0.06 | 0.554 ± 0.001 | 0.334 ± 0.003 | +0.73 |
+| COLMAP poses, VGGT init | vggt_conf | 17.25 ± 0.08 | 0.556 ± 0.002 | 0.333 ± 0.002 | +0.45 |
+| VGGT poses, VGGT init | none | 17.17 ± 0.05 | 0.578 ± 0.001 | 0.318 ± 0.001 | — |
+| VGGT poses, VGGT init | mono | 17.85 ± 0.04 | 0.596 ± 0.001 | 0.304 ± 0.001 | +0.67 |
+| VGGT poses, VGGT init | vggt | 17.71 ± 0.04 | 0.604 ± 0.001 | 0.298 ± 0.001 | +0.54 |
+| VGGT poses, VGGT init | vggt_conf | 17.37 ± 0.04 | 0.589 ± 0.001 | 0.309 ± 0.001 | +0.19 |
+
+(8 scenes and 3 seeds in every row; mean ± std across seeds of the 8-scene mean.)
+
+### Reading
+
+- **Most of the earlier "priors help more under COLMAP poses" was initialisation.** With sparse SfM init the monocular prior gained +1.31 dB under COLMAP poses; with the VGGT init it gains +0.96, against +0.67 under VGGT poses. A gap of about 0.3 dB remains (0.19 to 0.29 dB across the three priors), so priors still help somewhat more with COLMAP poses, but much less than the first comparison suggested.
+- **With matched initialisation and a prior, the pose source barely matters in PSNR.** Best prior (mono): 17.77 with COLMAP poses vs 17.85 with VGGT poses, 0.08 dB. The gap is 0.37 dB without a prior and 0.12 to 0.18 dB with the VGGT priors.
+- **SSIM and LPIPS still favour VGGT poses, at every prior,** by 0.030 to 0.050 SSIM and 0.020 to 0.036 LPIPS, well above the seed spread. Why is not established; the per-image results (in the archive) would show whether it is spread over all test views or concentrated in a few.
+- **The prior ranking is the same under both pose sources: mono > vggt > vggt_conf in PSNR.** Under COLMAP poses mono is also best in SSIM and LPIPS; under VGGT poses the plain VGGT prior is best in SSIM and LPIPS (as above).
+- **Confidence weighting hurts under both pose sources:** -0.28 dB (COLMAP poses) and -0.34 dB (VGGT poses) relative to the same VGGT depth with uniform weights. This is now the most robust prior finding on LLFF.

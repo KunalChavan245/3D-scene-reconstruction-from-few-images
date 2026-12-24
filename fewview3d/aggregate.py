@@ -39,6 +39,9 @@ def collect(outputs_root: str | Path) -> list[dict]:
         err = res["diagnostics"].get("train_pose_error")
         row["pose_rot_err_deg"] = err["rot_err_deg_mean"] if err else None
         row["pose_centre_err"] = err["rel_centre_err_mean"] if err else None
+        after = res["diagnostics"].get("train_pose_error_after_opt")
+        row["pose_rot_err_after_deg"] = after["rot_err_deg_mean"] if after else None
+        row["pose_centre_err_after"] = after["rel_centre_err_mean"] if after else None
         rows.append(row)
     return rows
 
@@ -224,6 +227,54 @@ def matched_init_prior_table(all_rows: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def training_pose_table(all_rows: list[dict]) -> str:
+    """Refining the training poses during optimisation (``poseopt`` runs) vs keeping them fixed.
+
+    Each refined run is compared with the run that differs only in that flag (same pose
+    source, initialisation, prior, scene and seed set), on the scenes where both exist.
+    "Not refined" is the PSNR before test-pose refinement: the test cameras placed with
+    the (refined) training cameras alone. Rotation error is the training cameras' mean
+    error against full-view COLMAP, before and after the refinement.
+    """
+    bases = [("COLMAP poses, VGGT init", "colmap", "init-prior"), ("VGGT poses, VGGT init", "vggt", "")]
+    order = {p: i for i, p in enumerate(("none", "mono", "vggt", "vggt_conf"))}
+    lines = ["| Dataset | Views | Setting | Depth prior | Training poses | PSNR, test poses refined | ΔPSNR | "
+             "PSNR, not refined | Rotation error (deg) | Scenes |",
+             "|---|---|---|---|---|---|---|---|---|---|"]
+
+    def unrefined(r):
+        return r["psnr_before_refine"] if r["pose_refined"] else r["psnr"]
+
+    for d, n in sorted({(r["dataset"], r["n_views"]) for r in all_rows}):
+        for label, pose, base_tag in bases:
+            sel = [r for r in all_rows if (r["dataset"], r["n_views"], r["pose"]) == (d, n, pose)]
+            prefix = (base_tag + "_" if base_tag else "") + "poseopt"
+            opt_tags = sorted({r["tag"] for r in sel if r["tag"] == prefix or r["tag"].startswith(prefix + "-")})
+            for prior in sorted({r["prior"] for r in sel}, key=lambda p: order.get(p, 99)):
+                fixed = group([r for r in sel if r["prior"] == prior and r["tag"] == base_tag], ("scene",))
+                opts = {t: group([r for r in sel if r["prior"] == prior and r["tag"] == t], ("scene",)) for t in opt_tags}
+                opts = {t: g for t, g in opts.items() if g}
+                common = sorted(set(fixed).intersection(*opts.values())) if opts else []
+                if not common:
+                    continue
+                variants = [("fixed", fixed)] + [
+                    ("refined" + (f" (lr {t.split('poseopt-lr', 1)[1]})" if "poseopt-lr" in t else ""), g)
+                    for t, g in opts.items()]
+                base_psnr = None
+                for name, g in variants:
+                    ref = _avg([_avg([r["psnr"] for r in g[s]]) for s in common])
+                    raw = _avg([_avg([unrefined(r) for r in g[s]]) for s in common])
+                    key = "pose_rot_err_deg" if name == "fixed" else "pose_rot_err_after_deg"
+                    rot = _avg([_avg([r[key] for r in g[s]]) for s in common])
+                    if name == "fixed":
+                        base_psnr, delta = ref, "—"
+                    else:
+                        delta = f"{ref - base_psnr:+.2f}" if ref is not None and base_psnr is not None else "n/a"
+                    lines.append(f"| {d} | {n} | {label} | {prior} | {name} | {_fmt(ref)} | {delta} | {_fmt(raw)} "
+                                 f"| {'—' if rot is None else f'{rot:.2f}'} | {len(common)} |")
+    return "\n".join(lines)
+
+
 def report(rows: list[dict]) -> str:
     all_rows = rows
     rows = [r for r in rows if not r.get("tag")]  # ablation runs are tabulated separately
@@ -234,6 +285,7 @@ def report(rows: list[dict]) -> str:
         "## Pose leakage controls: pose source vs initialisation vs refinement", leakage_control_table(all_rows),
         "## Depth priors with matched initialisation (both pose sources start from the VGGT point cloud)",
         matched_init_prior_table(all_rows),
+        "## Refining the training poses during optimisation", training_pose_table(all_rows),
         "## Where does a prior help or hurt? (by scene type)", scene_type_table(rows),
         "## Per-scene gain of each prior", per_scene_table(rows),
         "## Honest pose accuracy (estimated training poses vs full-view COLMAP)", pose_error_table(rows),

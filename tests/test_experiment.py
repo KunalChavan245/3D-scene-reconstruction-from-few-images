@@ -123,6 +123,17 @@ def test_train_pose_optimisation_runs(world, tmp_path):
     assert "train_pose_error_after_opt" in res["diagnostics"]
 
 
+def test_train_pose_optimisation_under_colmap_poses(world, tmp_path):
+    # Refined COLMAP training cameras drift from the COLMAP test cameras, so those are re-anchored too.
+    scene, depth, split = world
+    pdir = write_priors(tmp_path, scene, depth, split)
+    cfg = ExperimentConfig(pose_source="colmap", init="prior", optimize_train_poses=True, lr_pose=1e-3, **FAST)
+    res = run_experiment(scene, split, cfg, prior_dir=pdir, log=None)
+    err = res["diagnostics"]["train_pose_error_after_opt"]
+    assert 0.0 <= err["rot_err_deg_mean"] < 5.0
+    assert res["run"].endswith("_init-prior_poseopt-lr0.001")
+
+
 def test_honest_protocol_refuses_leaky_inputs(world, tmp_path):
     scene, depth, split = world
     pdir = write_priors(tmp_path, scene, depth, split)

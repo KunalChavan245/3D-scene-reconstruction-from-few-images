@@ -55,6 +55,9 @@ from .priors import MultiViewPrior, load_mono_prior, load_mv_prior, mv_prior_pat
 from .render import pick_backend, render
 
 
+POSEOPT_DEFAULT_LR = 1e-4
+
+
 @dataclass
 class ExperimentConfig:
     # protocol
@@ -82,7 +85,7 @@ class ExperimentConfig:
     lr_opacities: float = 5e-2
     lr_sh0: float = 2.5e-3
     optimize_train_poses: bool = False
-    lr_pose: float = 1e-4
+    lr_pose: float = POSEOPT_DEFAULT_LR  # training-pose correction; translation in units of the scene size
     # densification (gsplat DefaultStrategy)
     refine_start: int = 500
     refine_stop_frac: float = 0.5
@@ -113,7 +116,11 @@ class ExperimentConfig:
     def run_name(self) -> str:
         name = f"pose-{self.pose_source}_prior-{self.depth_prior}_{self.n_views}v_seed{self.seed}"
         # A non-default initialisation is a control run; its name says so (and keeps it out of the main tables).
-        return name + (f"_init-{self.init}" if self.init != "auto" else "")
+        name += f"_init-{self.init}" if self.init != "auto" else ""
+        if self.optimize_train_poses:
+            # Refining the training poses is an ablation; like a control run, its name says so.
+            name += "_poseopt" + (f"-lr{self.lr_pose:g}" if self.lr_pose != POSEOPT_DEFAULT_LR else "")
+        return name
 
 
 @dataclass
@@ -340,6 +347,15 @@ def load_checkpoint(path: Path, cfg: ExperimentConfig, backend: str) -> dict | N
 # --------------------------------------------------------------------------- #
 # Training
 # --------------------------------------------------------------------------- #
+def pose_twist(pose_delta: torch.Tensor, scene_scale: float) -> torch.Tensor:
+    """Training-pose correction as an se(3) twist, with the translation in units of the scene size.
+
+    Scaling the translation by the camera extent makes ``lr_pose`` mean the same thing
+    for COLMAP scenes (arbitrary units) and VGGT scenes (normalised units).
+    """
+    return torch.cat([pose_delta[..., :3] * scene_scale, pose_delta[..., 3:]], dim=-1)
+
+
 def opacity_reset_due(step: int, reset_every: int, refine_stop: int) -> bool:
     """3DGS resets opacities every ``reset_every`` steps while densification is running."""
     return reset_every > 0 and 0 < step < refine_stop and step % reset_every == 0
@@ -445,7 +461,7 @@ def train_gaussians(train: Views, init_points, cfg: ExperimentConfig, prior: Dep
         i = int(rng.integers(N))
         w2c = train.w2c[i]
         if pose_delta is not None:
-            w2c = se3_exp(pose_delta[i]) @ w2c
+            w2c = se3_exp(pose_twist(pose_delta[i], scene_scale)) @ w2c
         sh_deg = min(step // max(cfg.sh_degree_interval, 1), max_sh)
         rgb_r, depth_r, alpha_r, info = render(params, w2c[None], train.K[i][None], W, H, sh_degree=sh_deg,
                                                backend=backend)
@@ -467,6 +483,8 @@ def train_gaussians(train: Views, init_points, cfg: ExperimentConfig, prior: Dep
             opt.step()
             opt.zero_grad(set_to_none=True)
         if pose_opt is not None:
+            if pose_delta.grad is not None:
+                pose_delta.grad[0] = 0.0  # the first training camera stays fixed and anchors the frame
             pose_opt.step()
             pose_opt.zero_grad(set_to_none=True)
         for group in optimizers["means"].param_groups:
@@ -495,7 +513,7 @@ def train_gaussians(train: Views, init_points, cfg: ExperimentConfig, prior: Dep
     w2c_final = train.w2c
     if pose_delta is not None:
         with torch.no_grad():
-            w2c_final = se3_exp(pose_delta) @ train.w2c
+            w2c_final = se3_exp(pose_twist(pose_delta, scene_scale)) @ train.w2c
     stats = {
         "train_seconds": elapsed_before + time.time() - t0,
         "resumed_from_step": start_step,
@@ -583,8 +601,9 @@ def run_experiment(
     ckpt_path = out / CHECKPOINT_NAME if (out is not None and cfg.ckpt_every > 0) else None
     params, w2c_final, stats = train_gaussians(train, init_points, cfg, prior, log, ckpt_path=ckpt_path)
 
-    if cfg.optimize_train_poses and cfg.pose_source == "vggt":
-        # The scene followed the refined training cameras, so re-anchor the test cameras on them.
+    if cfg.optimize_train_poses:
+        # The scene followed the refined training cameras, so re-anchor the test cameras on them
+        # (for either pose source: refined COLMAP cameras drift away from the COLMAP test cameras too).
         tr, te = split["train"], split["test"]
         est_c2w = invert_se3(w2c_final.cpu().numpy())
         gt_c2w = invert_se3(scene.w2c[tr])

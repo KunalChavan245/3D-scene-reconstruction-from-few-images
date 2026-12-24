@@ -38,7 +38,7 @@ say "3/8 repository and Python packages"
 [ -d "$REPO/.git" ] || git clone -q https://github.com/KunalChavan245/3D-scene-reconstruction-from-few-images.git "$REPO"
 git -C "$REPO" pull -q --ff-only || true
 git -C "$REPO" log --oneline -1
-python -m pip install -q -e "$REPO" ninja lpips opencv-python-headless transformers einops safetensors huggingface_hub
+python -m pip install -q -e "$REPO" ninja lpips matplotlib opencv-python-headless transformers einops safetensors huggingface_hub
 python -c "import vggt" 2>/dev/null || python -m pip install -q --no-deps git+https://github.com/facebookresearch/vggt
 
 say "4/8 CUDA compiler matching PyTorch's CUDA version"

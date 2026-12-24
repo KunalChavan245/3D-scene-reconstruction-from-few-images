@@ -65,7 +65,11 @@ grep -h "^sweep:" $BASE/logs360/shard*.log | wc -l                          # 16
 When the count is 231 and there are 16 `sweep:` lines:
 
 ```bash
-cd $BASE/repo && python scripts/aggregate.py --work-root $BASE/run360 --out $BASE/results360
+cd $BASE/repo && git pull -q && python -m pip install -q matplotlib
+python scripts/aggregate.py --work-root $BASE/run360 --out $BASE/results360
+python scripts/plot_results.py $BASE/results360/RESULTS.md --out $BASE/results360/figures --prefix mipnerf360_12v --label "Mip-NeRF 360, 12 views"
+python scripts/make_figures.py --dataset mipnerf360 --views 12 --work-root $BASE/run360 --out $BASE/results360/figures
+cd $BASE && python -c "import shutil; shutil.make_archive('figures360', 'zip', 'results360/figures')" && du -h figures360.zip
 cd $BASE && python - <<'EOF'
 import os, zipfile
 with zipfile.ZipFile("mipnerf360_12v.zip", "w", zipfile.ZIP_DEFLATED) as z:
@@ -79,11 +83,16 @@ print(round(os.path.getsize("mipnerf360_12v.zip") / 1e6), "MB")
 EOF
 ```
 
+The two figure scripts write charts (`*_priors_psnr.png`, `*_controls.png`, `*_pose_error.png`) and one render comparison per scene (`mipnerf360_12v_<scene>_renders.jpg`: ground truth next to each prior's render and depth, with each image's PSNR) into `results360/figures`, also packed on their own as `figures360.zip` (a few MB).
+
 Paste the printed `RESULTS.md` into the chat. Then, in **PowerShell on your computer**:
 
 ```powershell
 scp -P PORT root@ADDRESS:~/mc/mipnerf360_12v.zip $env:USERPROFILE\Downloads\
+scp -P PORT root@ADDRESS:~/mc/figures360.zip $env:USERPROFILE\Downloads\
 ```
+
+Attach `figures360.zip` in the chat so the figures can go into the repo with the results.
 
 ## 6. Stop paying
 

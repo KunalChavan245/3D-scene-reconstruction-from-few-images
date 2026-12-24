@@ -5,6 +5,14 @@ Command per process: `python scripts/run_sweep.py --dataset llff --views 3 --see
 192 runs: 7 main cells plus the control cell `colmap:none:prior` (COLMAP poses, VGGT point cloud as initialisation), each 8 scenes × 3 seeds. `RESULTS.md` says "168 runs" because it counts only the untagged runs; the 24 control runs appear only in the controls table. Most runs took about 3 minutes, a few 7 to 8.
 All numbers below are copied from the `RESULTS.md` kunal sent back; nothing is estimated. Every run refines the test camera poses before scoring (all pose sources alike); the controls table also gives the score before refinement.
 
+![PSNR per depth prior, by pose source and initialisation](figures/llff_3v_priors_psnr.png)
+
+![Pose source vs initialisation vs test-pose refinement](figures/llff_3v_controls.png)
+
+![VGGT training-pose rotation error per scene](figures/llff_3v_pose_error.png)
+
+Charts made with `scripts/plot_results.py` from the aggregated tables ([raw copy](raw/llff_3v_RESULTS.md)); they show the same numbers as the tables below.
+
 ## Main table
 
 Mean over the 8 scenes within each seed, then mean ± std across the 3 seeds.

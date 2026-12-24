@@ -193,6 +193,12 @@ def test_scripts_end_to_end_on_a_colmap_export(tmp_path):
     table = _run("aggregate.py", "--work-root", work, "--out", work / "results")
     assert "## Main table" in table and (work / "results/results.csv").exists()
     assert "| llff | 3 | COLMAP poses, VGGT init | vggt_conf |" in table
+    out = _run("make_figures.py", *common, "--views", 3, "--out", work / "figures")
+    fig = work / "figures/llff_3v_fern_renders.jpg"
+    assert "wrote" in out and fig.exists() and Image.open(fig).size[0] > 1000
+    (work / "results/RESULTS.md").write_text(table)
+    out = _run("plot_results.py", work / "results/RESULTS.md", "--out", work / "figures", "--prefix", "t")
+    assert (work / "figures/t_priors_psnr.png").exists()
 
 
 def test_eval_saved_reports_train_and_test(tmp_path):

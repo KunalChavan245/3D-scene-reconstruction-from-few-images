@@ -5,12 +5,14 @@
 #   apt-get update -qq && apt-get install -y -qq git
 #   git clone https://github.com/KunalChavan245/3D-scene-reconstruction-from-few-images.git ~/mc/repo
 #   bash ~/mc/repo/scripts/setup_rented_gpu.sh && source ~/.bashrc
+#   (DATASETS=mipnerf360 bash ... fetches Mip-NeRF 360 instead of LLFF; default: llff)
 #
 # Handles what went wrong on the first machine: no `python` command, a pip too old for an
 # editable install, no CUDA compiler (nvcc), no Python headers (Python.h) for gsplat's build,
 # and 16 sweep processes all downloading LPIPS's VGG16 weights at once (slow, one corrupt copy).
 set -euo pipefail
 BASE=${BASE:-$HOME/mc}
+DATASETS=${DATASETS:-llff}   # space-separated, e.g. "llff mipnerf360"
 REPO=$BASE/repo
 mkdir -p "$BASE"
 say() { printf '\n== %s\n' "$*"; }
@@ -61,19 +63,31 @@ fi
 nvcc --version | tail -1
 python -c "import torch, gsplat; print('torch', torch.__version__, 'CUDA', torch.version.cuda, '|', torch.cuda.device_count(), 'x', torch.cuda.get_device_name(0), '| gsplat', gsplat.__version__)"
 
-say "5/8 LLFF data"
-if [ ! -d "$BASE/llff/fern" ]; then
-  (cd "$BASE" && python - <<'EOF'
+say "5/8 data (DATASETS=$DATASETS)"
+mkdir -p "$REPO/data"
+if [[ " $DATASETS " == *" llff "* ]]; then
+  if [ ! -d "$BASE/llff/fern" ]; then
+    (cd "$BASE" && python - <<'EOF'
 import os, urllib.request, zipfile
 urllib.request.urlretrieve("https://huggingface.co/datasets/YouLiXiya/nerf/resolve/main/nerf_llff_data.zip", "llff.zip")
 zipfile.ZipFile("llff.zip").extractall(".")
 os.remove("llff.zip"); os.rename("nerf_llff_data", "llff")
 EOF
-  )
+    )
+  fi
+  [ -e "$REPO/data/llff" ] || ln -s "$BASE/llff" "$REPO/data/llff"
+  ls "$REPO/data/llff/"
 fi
-mkdir -p "$REPO/data"
-[ -e "$REPO/data/llff" ] || ln -s "$BASE/llff" "$REPO/data/llff"
-ls "$REPO/data/llff/"
+if [[ " $DATASETS " == *" mipnerf360 "* ]]; then
+  # The official Mip-NeRF 360 release (7 scenes, about 12.5 GB zipped); the download resumes if rerun.
+  if [ ! -d "$BASE/mipnerf360/bicycle/images_8" ]; then
+    mkdir -p "$BASE/mipnerf360"
+    wget -c -q --show-progress -O "$BASE/360_v2.zip" http://storage.googleapis.com/gresearch/refraw360/360_v2.zip
+    unzip -q -o "$BASE/360_v2.zip" -d "$BASE/mipnerf360" && rm -f "$BASE/360_v2.zip"
+  fi
+  [ -e "$REPO/data/mipnerf360" ] || ln -s "$BASE/mipnerf360" "$REPO/data/mipnerf360"
+  ls "$REPO/data/mipnerf360/"
+fi
 
 say "6/8 compile gsplat once (about 5 minutes the first time)"
 (cd "$REPO" && python - <<'EOF'

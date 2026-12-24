@@ -77,6 +77,12 @@ One entry per working session: what was run, the exact command, the result, and 
 - VGGT 12-view rotation error 0.30 to 1.44 degrees (LLFF 3 views: 0.04 to 0.33).
 - Priors give +0.02 to +0.24 dB; ranking mono > vggt > vggt_conf again; confidence weighting again below uniform weights.
 
+## 2026-12-24: Training-pose refinement and view counts prepared (code only, no new results)
+
+- `--optimize-train-poses` now applies to both pose sources: the test cameras are re-anchored on the refined training cameras under COLMAP poses too. The translation part of the correction is scaled by the scene size, so `--lr-pose` means the same for COLMAP and VGGT scenes. The first training camera is held fixed.
+- Run names end in `_poseopt` (or `_poseopt-lr<x>` for a non-default learning rate), which keeps these runs out of the main tables. `aggregate.py` adds the table "Refining the training poses during optimisation" (fixed vs refined, PSNR with and without test-pose refinement, training-pose rotation error before and after). `plot_results.py` draws it (`*_poseopt.png`) and takes `--views` for files holding several view counts.
+- One session, 1,164 runs: [RENTED_GPU_POSEOPT_VIEWS.md](RENTED_GPU_POSEOPT_VIEWS.md), launched with `scripts/sweep_poseopt_and_views.sh`.
+
 ## Next
 
 - Check why confidence weighting hurts (weight maps vs where the prior helps; `threshold` mode).

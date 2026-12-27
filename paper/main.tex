@@ -1,11 +1,11 @@
-% First full draft, 27 Dec 2026. Built on the CVPR 2027 author kit
+% Draft v3, 27 Dec 2026. Built on the CVPR 2027 author kit
 % (https://github.com/cvpr-org/author-kit); cvpr.sty, ieeenat_fullname.bst and
 % preamble.tex are copied from it unchanged.
 %
 % Build:  cd paper && latexmk -pdf main.tex
 % Figures: python paper/scripts/make_paper_figures.py   (from the repo root)
 %
-% Red [TODO: ...] marks are gaps only the author can fill (affiliation, venue,
+% Red [TODO: ...] marks are gaps only the author can fill (venue,
 % optional extra experiments). Comment out \renewcommand{\TODO} below to hide them.
 
 \documentclass[10pt,twocolumn,letterpaper]{article}
@@ -26,6 +26,7 @@
 \usepackage{siunitx}
 \sisetup{detect-weight=true, detect-family=true}
 \usepackage{xspace}
+\usepackage{microtype}
 
 \definecolor{cvprblue}{rgb}{0.21,0.49,0.74}
 \usepackage[pagebackref,breaklinks,colorlinks,allcolors=cvprblue]{hyperref}
@@ -40,8 +41,8 @@
 
 %%%%%%%%% AUTHORS
 \author{Kunal Chavan\\
-\TODO{affiliation}\\
-{\tt\small \TODO{email}}
+University of Massachusetts Amherst\\
+{\tt\small kchavan@umass.edu}
 }
 
 \begin{document}

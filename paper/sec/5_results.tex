@@ -38,6 +38,31 @@ At 6 and 9 views they cost $0.63$ and $0.93$\dB, and on Mip-NeRF 360 $0.88$\dB a
 Since the pose error stays the same, we read this as a resolution effect: with three views the reconstruction is blurry enough that a $0.2°$ error is invisible, and as more views sharpen it the same error becomes the limiting factor.
 SSIM shows the same pattern more clearly than PSNR on the 360° scenes ($0.509$ \vs $0.428$ at 12 views with matched initialisation; LLFF 3 views: $0.539$ \vs $0.578$ in favour of VGGT poses).
 
+\begin{table}[t]
+  \centering
+  \small
+  \resizebox{\linewidth}{!}{\begin{tabular}{@{}l cc c c@{}}
+    \toprule
+    & \multicolumn{2}{c}{PSNR, DA3 init} & \multicolumn{2}{c}{Cost of honest poses} \\
+    \cmidrule(lr){2-3}\cmidrule(l){4-5}
+    Setting & COLMAP poses & DA3 poses & DA3 & VGGT \\
+    \midrule
+    LLFF 3v & 16.62 & 16.58 & 0.04 (0.92) & $-0.37$ (0.60) \\
+    LLFF 9v & 21.93 & 20.96 & 0.97 (2.48) & 0.93 (2.93) \\
+    360 12v & 18.04 & 17.21 & 0.83 (1.68) & 0.88 (2.27) \\
+    360 24v & 21.74 & 19.87 & 1.87 (3.38) & 1.82 (4.72) \\
+    \bottomrule
+  \end{tabular}}
+  \caption{\textbf{A second honest pose estimator.} Depth Anything 3 replaces VGGT for the honest poses and the initial points; the control uses COLMAP poses with the same DA3 point cloud. No prior, test poses refined (in brackets: not refined). DA3: seed 0; VGGT: three seeds, from \cref{tab:controls}.}
+  \label{tab:da3}
+\end{table}
+
+\paragraph{The cost is not specific to VGGT.}
+Replacing VGGT by Depth Anything 3~\cite{lin2026depthanything3}, a different architecture trained by a different group, gives nearly the same cost after test-pose refinement (\cref{tab:da3}): $0.04$\dB at 3 LLFF views, $0.97$ at 9, and $0.83$ and $1.87$\dB at 12 and 24 Mip-NeRF 360 views.
+Without test-pose refinement DA3 costs less than VGGT in three of the four settings, a difference that refinement again hides.
+DA3's training poses are more accurate than VGGT's on Mip-NeRF 360 (mean rotation error $0.54°$ \vs $0.77°$ at 12 views, $0.42°$ \vs $0.65°$ at 24) and similar on LLFF ($0.25°$ \vs $0.20°$ at 3 views, $0.24°$ \vs $0.23°$ at 9), yet the refined cost is the same, so rotation error alone does not explain it.
+These runs use one seed; the seed spread of a scene-averaged PSNR has been about $0.04$\dB in every three-seed cell, far below the costs measured.
+
 \paragraph{Test-pose refinement hides most of the cost.}
 Before test-pose refinement the cost is $0.60$, $2.33$ and $2.93$\dB on LLFF and $2.27$ and $4.72$\dB on Mip-NeRF 360.
 Refinement adds at most $0.15$\dB under COLMAP poses but $1.1$ to $3.0$\dB under VGGT poses, so a protocol that scores honest poses without it overstates the cost by a factor of $2.6$ to $3.7$ from 6 views up, and at 3 views reverses its sign.
@@ -136,27 +161,58 @@ We conclude that most of the measured cost is reconstruction quality, not evalua
     360 24v & 20.33 & \textbf{+0.17} & +0.13 & +0.03 & \textbf{+0.11} & +0.01 & $-0.05$ \\
     \bottomrule
   \end{tabular}}
-  \caption{\textbf{Depth priors with matched initialisation.} PSNR gain of each prior over the same setting without a prior (three seeds). ``none'': VGGT-pose PSNR without a prior. conf.: VGGT depth weighted by VGGT's confidence.}
+  \caption{\textbf{Depth priors with matched initialisation.} PSNR gain of each prior over the same setting without a prior (three seeds, $\lambda=0.05$). ``none'': VGGT-pose PSNR without a prior. conf.: VGGT depth weighted by VGGT's confidence.}
   \label{tab:priors}
 \end{table}
 
 \begin{figure}[t]
   \centering
   \includegraphics[width=\linewidth]{figures/prior_gain.pdf}
-  \caption{\textbf{Prior gains shrink with views.} $\Delta$PSNR over no prior under VGGT poses (left half of \cref{tab:priors}).}
+  \caption{\textbf{Prior gains shrink with views.} $\Delta$PSNR over no prior under VGGT poses at the default $\lambda=0.05$ (left half of \cref{tab:priors}).}
   \label{fig:prior_gain}
 \end{figure}
 
 \Cref{tab:priors} and \cref{fig:prior_gain} compare the priors with both pose sources starting from the VGGT point cloud.
 Three findings hold across all settings.
 
-\emph{The monocular prior is best on PSNR everywhere}, under both pose sources, ahead of VGGT's multi-view depth, even though VGGT depth shares the honest cameras' frame and needs no alignment.
+\emph{At the shared default weight $\lambda=0.05$, the monocular prior has the best PSNR everywhere}, under both pose sources, ahead of VGGT's multi-view depth.
 SSIM and LPIPS are closer: at 3 LLFF views under VGGT poses plain VGGT depth is best on both ($0.604$ \vs $0.596$ SSIM, $0.298$ \vs $0.304$ LPIPS).
+This ranking does not survive tuning $\lambda$ (\cref{sec:lambda}).
 
-\emph{Gains shrink with views}: under VGGT poses the monocular prior adds $0.67$, $0.51$ and $0.31$\dB at 3, 6 and 9 LLFF views and $0.24$ and $0.17$\dB at 12 and 24 Mip-NeRF 360 views.
+\emph{Gains shrink with views} (at $\lambda=0.05$): under VGGT poses the monocular prior adds $0.67$, $0.51$ and $0.31$\dB at 3, 6 and 9 LLFF views and $0.24$ and $0.17$\dB at 12 and 24 Mip-NeRF 360 views.
 With sparse SfM initialisation the monocular gain at 3 LLFF views is larger ($+1.31$\dB), so part of what depth priors are credited with in the literature is supplied by a dense initialisation instead.
 
 \emph{Confidence weighting never helps.} Weighting VGGT depth by VGGT's own confidence is below uniform weighting in every setting and under both pose sources ($-0.28$ and $-0.34$\dB at 3 LLFF views), and turns slightly negative at 24 Mip-NeRF 360 views. A plausible explanation, which we have not tested, is that VGGT is least confident exactly where the scene is least constrained by the input views, which is where a prior is most useful.
+
+\subsection{The depth-loss weight}
+\label{sec:lambda}
+
+\begin{table}[t]
+  \centering
+  \small
+  \resizebox{\linewidth}{!}{\begin{tabular}{@{}l ccc ccc@{}}
+    \toprule
+    & \multicolumn{3}{c}{Monocular (DA-V2)} & \multicolumn{3}{c}{VGGT depth} \\
+    \cmidrule(lr){2-4}\cmidrule(l){5-7}
+    $\lambda$ & PSNR & SSIM & LPIPS & PSNR & SSIM & LPIPS \\
+    \midrule
+    0.0125 & 17.64 & 0.591 & 0.307 & 17.44 & 0.590 & 0.307 \\
+    0.05$^\dagger$ & 17.91 & 0.598 & 0.303 & 17.73 & 0.603 & 0.297 \\
+    0.2 & 18.02 & 0.597 & 0.304 & 17.97 & 0.617 & 0.289 \\
+    0.8 & \textbf{18.18} & 0.594 & 0.309 & 18.11 & \textbf{0.625} & \textbf{0.287} \\
+    3.2 & 18.04 & 0.576 & 0.324 & 18.04 & 0.620 & 0.295 \\
+    \bottomrule
+  \end{tabular}}
+  \caption{\textbf{Depth-loss weight sweep}, LLFF 3 views, VGGT poses and init, three seeds (seed std of the scene mean $0.01$--$0.04$\dB). $^\dagger$Seed-0 reproduction of the default used in all other tables; the three-seed values there are $17.85$ and $17.71$. Without a prior: $17.17$.}
+  \label{tab:lambda}
+\end{table}
+
+The two priors use different losses (a bounded Pearson loss for monocular disparity, a normalised $\mathcal{L}_1$ for VGGT depth), so one shared weight can favour either.
+\Cref{tab:lambda} sweeps $\lambda$ over a factor of 256 at 3 LLFF views under VGGT poses, the honest setting where priors matter most.
+Both priors peak at $\lambda=0.8$ in PSNR, about $0.3$\dB above the default, so every other prior result in this paper is a conservative estimate of what a tuned prior gives (here about $+1$\dB over no prior).
+At their best weights the two priors are tied in PSNR ($18.18$ \vs $18.11$, about two seed standard deviations apart, with the monocular prior ahead on only 10 of 24 scene-seed pairs); the monocular prior's clear lead exists only at small $\lambda$ ($0.20$\dB and 21 of 24 wins at $0.0125$).
+VGGT depth is better in SSIM and LPIPS at every $\lambda\ge0.05$, and the gap widens with $\lambda$: the monocular prior's SSIM falls from $0.598$ to $0.576$ between $0.05$ and $3.2$ while VGGT depth stays near $0.62$, which suggests that a strong monocular prior blurs structure the multi-view prior preserves.
+The fair statement is therefore that at their best weights the two priors are tied in PSNR and the multi-view prior is better perceptually. We swept $\lambda$ only at 3 LLFF views; the gains and rankings at other settings in \cref{tab:priors} use $\lambda=0.05$.
 
 \subsection{Where priors help and where they hurt}
 \label{sec:scenes}
@@ -168,7 +224,7 @@ With sparse SfM initialisation the monocular gain at 3 LLFF views is larger ($+1
   \label{fig:scene_map}
 \end{figure*}
 
-\Cref{fig:scene_map} breaks the prior gains down per scene, which is where the aggregate ranking could hide damage.
+\Cref{fig:scene_map} breaks the prior gains (at $\lambda=0.05$) down per scene, which is where the aggregate ranking could hide damage.
 
 \emph{Under honest poses with the dense VGGT start, priors almost never hurt.} Only 8 of 114 scene-level gains are negative, and none is below $-0.10$\dB; the monocular prior is negative once in 38 cases ($-0.02$\dB, Mip-NeRF 360 room at 12 views).
 \emph{Under the usual COLMAP poses with sparse SfM points, the picture is more extreme in both directions.} The monocular prior gains up to $3.38$\dB (LLFF room at 6 views) and $3.01$\dB (horns), scenes where the sparse start leaves large floaters, while confidence-weighted VGGT depth hurts in 8 of 38 cases, down to $-0.47$\dB (trex at 9 views).
@@ -179,3 +235,40 @@ Confidence weighting keeps most of VGGT depth's gain only on LLFF room ($+0.83$ 
 
 \emph{We cannot yet tie these patterns to scene types.} With 15 scenes, each carrying several overlapping tags (foliage, thin structures, reflective, textureless, indoor/outdoor), every tag covers between one and seven scenes, and the tags we assigned do not predict the pattern: the only textureless scene on each dataset is called ``room'', yet LLFF room has the largest monocular gains under VGGT poses ($+1.14$, $+1.19$\dB at 3 and 6 views) while Mip-NeRF 360 room has almost none ($-0.02$, $+0.08$\dB), and the seven foliage scenes span gains from $+0.04$ to $+1.06$\dB.
 A scene-type claim would need region-level labels and more scenes. \TODO{region-level labels or more scenes (e.g. DTU, Tanks and Temples) if scene types are to be claimed}
+
+\subsection{Comparison with published methods}
+\label{sec:baselines}
+
+\begin{table}[t]
+  \centering
+  \small
+  \resizebox{\linewidth}{!}{\begin{tabular}{@{}l c c c@{}}
+    \toprule
+    Method (poses) & LLFF 3v & 360 12v & 360 24v \\
+    \midrule
+    InstantSplat~\cite{fan2024instantsplat} (MASt3R, honest)$^\ast$ & \textbf{18.30} & 17.46 & 18.42 \\
+    Ours, DA3 poses, no prior$^\ast$ & 16.58 & 17.21 & 19.87 \\
+    Ours, VGGT poses, no prior & 17.17 & 17.42 & 20.33 \\
+    Ours, VGGT poses, best prior & 18.18$^\ddagger$ & 17.66 & 20.50 \\
+    Ours, VGGT, training poses refined & 17.40 & 18.11 & 21.72 \\
+    \midrule
+    Ours, COLMAP poses (leaky), SfM init & 15.89 & 18.07 & 22.53 \\
+    \bottomrule
+  \end{tabular}}
+  \caption{\textbf{InstantSplat on our splits}, scored by our evaluator (same Sim(3) test-camera mapping and 200-step test-pose refinement). PSNR in dB. $^\ast$Seed 0; other rows three seeds. $^\ddagger$Monocular prior at $\lambda=0.8$ (\cref{tab:lambda}); other prior rows use $\lambda=0.05$. InstantSplat runs its published 1{,}000-iteration setting at every view count, ours 10k steps.}
+  \label{tab:instantsplat}
+\end{table}
+
+
+\paragraph{An honest pose-free method on our splits.}
+No published honest-pose result exists on these splits, so we ran InstantSplat~\cite{fan2024instantsplat}, which builds 3DGS from a MASt3R reconstruction of the training views and refines training poses jointly with the Gaussians, on all 22 scene--view-count settings and scored its Gaussians and cameras with our evaluator (\cref{tab:instantsplat}).
+At 3 LLFF views it is the best method in PSNR, $0.12$\dB above our best tuned-prior setting ($0.18$\dB against the same setting's seed-0 run); comparing seed 0 with seed 0, our VGGT-depth setting at $\lambda=0.8$ matches its SSIM ($0.623$ \vs $0.622$) and has better LPIPS ($0.287$ \vs $0.321$). The scenes split both ways: InstantSplat is ahead by $0.6$ and $1.6$\dB on fortress and horns and behind by $1.6$ and $0.7$\dB on flower and leaves.
+At 12 Mip-NeRF 360 views it is level with our honest runs without training-pose refinement ($17.46$ \vs $17.42$) and $0.65$\dB below them with it.
+At 24 views it falls behind (18.42 \vs 19.87 to 21.72), but it trains for only 1{,}000 iterations at every view count, its published setting, so this row is confounded by training length and says nothing about the cost of honest poses.
+Like our own honest runs, it is far above the leaky COLMAP baseline at 3 LLFF views and below it at 12 views.
+
+\paragraph{Published COLMAP-protocol methods.}
+\Cref{tab:published} in the appendix lists published results on the same LLFF split.
+They all use leaky full-view COLMAP poses and score without test-pose refinement, so they belong next to our leaky, unrefined baseline, and they add regularisers and different initialisations to 3DGS.
+The same ``plain 3DGS'' baseline ranges from $15.52$ to $19.22$\dB across these papers depending mainly on its initialisation, which supports our finding that the initialisation is a hidden variable in few-view comparisons.
+Our plain baseline ($15.79$\dB) agrees with DNGaussian's run; these methods were not rerun under the honest protocol.

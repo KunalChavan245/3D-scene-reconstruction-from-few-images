@@ -25,7 +25,7 @@ OUT = ROOT / "paper" / "figures"
 RES = ROOT / "docs" / "results" / "figures"
 
 # Categorical slots 1-3 of the default validated palette (dataviz skill).
-BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"
+BLUE, ORANGE, AQUA, YELLOW = "#257de0", "#f47230", "#00b894", "#f2a600"
 INK, MUTED, GRID = "#1a1a1a", "#6b6b6b", "#e7e7e7"
 
 plt.rcParams.update({
@@ -49,24 +49,30 @@ def pose_cost_figure() -> None:
         ("LLFF (forward-facing)", [3, 6, 9],
          [0.60, 2.33, 2.93],      # test poses not refined
          [-0.37, 0.63, 0.93],     # test poses refined (standard protocol)
-         {3: -0.30}),             # training poses refined too: 17.10 - 17.40
+         {3: -0.30},              # training poses refined too: 17.10 - 17.40
+         {3: 0.04, 9: 0.97}),     # Depth Anything 3 poses, test poses refined, seed 0
+                                  # (docs/results/2026-12-27_reviewer_da3_lambda.md)
         ("Mip-NeRF 360 (360°)", [12, 24],
          [2.27, 4.72],
          [0.88, 1.82],
-         {12: 0.29, 24: 0.53}),   # 18.40 - 18.11 ; 22.25 - 21.72
+         {12: 0.29, 24: 0.53},    # 18.40 - 18.11 ; 22.25 - 21.72
+         {12: 0.83, 24: 1.87}),   # Depth Anything 3 poses, seed 0
     ]
     fig, axes = plt.subplots(1, 2, figsize=(3.4, 2.05), sharey=True,
                              gridspec_kw={"width_ratios": [3, 2.2], "wspace": 0.08})
-    for ax, (title, views, unref, ref, poseopt) in zip(axes, panels):
+    for ax, (title, views, unref, ref, poseopt, da3) in zip(axes, panels):
         x = np.arange(len(views))
         ax.axhline(0, color="#c2c2c2", lw=0.8, zorder=1)
         ax.plot(x, unref, color=ORANGE, lw=2, marker="o", ms=4.5, mec="white", mew=1, zorder=3,
-                label="test poses not refined")
+                label="VGGT, test poses not refined")
         ax.plot(x, ref, color=BLUE, lw=2, marker="o", ms=4.5, mec="white", mew=1, zorder=3,
-                label="test poses refined")
+                label="VGGT, test poses refined")
         px = [views.index(v) for v in poseopt]
         ax.plot(px, list(poseopt.values()), color=AQUA, lw=0, marker="D", ms=4.5, mec="white", mew=1,
-                zorder=4, label="+ training poses refined")
+                zorder=4, label="VGGT, + training poses refined")
+        dx = [views.index(v) for v in da3]
+        ax.plot(dx, list(da3.values()), color=YELLOW, lw=0, marker="s", ms=4, mec="white", mew=1,
+                zorder=4, label="DA3, test poses refined")
         ax.set_xticks(x, [f"{v}" for v in views])
         ax.set_xlim(-0.4, len(views) - 0.6)
         ax.set_title(title, fontsize=8, color=INK)

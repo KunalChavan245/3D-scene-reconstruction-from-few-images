@@ -27,7 +27,7 @@ All numbers below are copied from the aggregated result tables in the repository
 \begin{table}[H]
   \centering
   \footnotesize
-  \setlength{\tabcolsep}{2.6pt}
+  \setlength{\tabcolsep}{2.2pt}
   \begin{tabular}{@{}l cccccccc@{}}
     \toprule
     LLFF & fern & flower & fortress & horns & leaves & orchids & room & trex \\
@@ -40,9 +40,15 @@ All numbers below are copied from the aggregated result tables in the repository
     \midrule
     12v & 0.63 & 0.64 & 0.85 & 0.30 & 0.62 & 0.92 & 1.44 & \\
     24v & 0.40 & 0.78 & 0.73 & 0.31 & 0.63 & 0.85 & 0.82 & \\
+    \midrule
+    \multicolumn{9}{@{}l}{Depth Anything 3} \\
+    LLFF 3v & 0.04 & 0.46 & 0.14 & 0.21 & 0.21 & 0.69 & 0.04 & 0.19 \\
+    LLFF 9v & 0.08 & 0.27 & 0.19 & 0.18 & 0.23 & 0.77 & 0.05 & 0.15 \\
+    360 12v & 0.34 & 0.52 & 0.45 & 0.29 & 0.32 & 0.41 & 1.43 & \\
+    360 24v & 0.42 & 0.37 & 0.29 & 0.26 & 0.31 & 0.32 & 0.99 & \\
     \bottomrule
   \end{tabular}
-  \caption{Rotation error (degrees) of VGGT's training cameras against full-view COLMAP after similarity alignment. Relative camera-centre errors are 0.008--0.072 (LLFF) and 0.008--0.041 (Mip-NeRF 360).}
+  \caption{Rotation error (degrees) of the honest training cameras (VGGT; bottom: Depth Anything 3, scene order as above) against full-view COLMAP after similarity alignment. Relative camera-centre errors are 0.008--0.072 (LLFF) and 0.008--0.041 (Mip-NeRF 360).}
   \label{tab:pose_err}
 \end{table}
 
@@ -122,7 +128,7 @@ All numbers below are copied from the aggregated result tables in the repository
       & VGGT & VGGT, conf. & $20.35\pm0.04$ & $0.570\pm0.001$ & $0.322\pm0.001$ \\
     \bottomrule
   \end{tabular}
-  \caption{\textbf{All cells}, test poses refined. ``COLMAP (VGGT)'': COLMAP poses with the VGGT point cloud as initialisation. }
+  \caption{\textbf{All cells}, test poses refined, $\lambda=0.05$. ``COLMAP (VGGT)'': COLMAP poses with the VGGT point cloud as initialisation. }
   \label{tab:full}
 \end{table*}
 
@@ -192,6 +198,28 @@ All numbers below are copied from the aggregated result tables in the repository
   \end{tabular}}
   \caption{Focal-aware re-scoring, VGGT poses, Mip-NeRF 360 24 views, seed 0 (300 steps). Seed-0 means: COLMAP with VGGT init $22.07\to22.08$ (fixed) and $22.23\to22.26$ (refined); VGGT poses $20.29\to20.41$ and $21.71\to21.86$.}
   \label{tab:focal}
+\end{table}
+
+\section{Published COLMAP-protocol results}
+\begin{table}[H]
+  \centering
+  \small
+  \resizebox{\linewidth}{!}{\begin{tabular}{@{}l c c l@{}}
+    \toprule
+    Method (as reported) & LLFF 3v & 360 24v & Initialisation \\
+    \midrule
+    3DGS (run by DNGaussian~\cite{li2024dngaussian}) & 15.52 & -- & random \\
+    DNGaussian~\cite{li2024dngaussian} & 19.12 & -- & random \\
+    3DGS (run by FSGS~\cite{zhu2024fsgs}) & 17.43 & 20.89 & SfM, training views \\
+    FSGS~\cite{zhu2024fsgs} & 20.31 & 23.70 & SfM + stereo \\
+    3DGS (run by CoR-GS~\cite{zhang2024corgs}) & 19.22 & -- & FSGS's stereo cloud \\
+    CoR-GS~\cite{zhang2024corgs} & 20.45 & -- & same \\
+    \midrule
+    Ours, 3DGS, COLMAP poses, SfM init, not refined & 15.79 & 22.48 & SfM, training views \\
+    \bottomrule
+  \end{tabular}}
+  \caption{\textbf{Published COLMAP-protocol results} on the same LLFF split (PSNR, copied from the papers). All use full-view COLMAP poses and no test-pose refinement, so they compare with our leaky, unrefined row, not with honest-pose results. Mip-NeRF 360 values are FSGS's 24-view, 1/8-resolution numbers; CoR-GS reports Mip-NeRF 360 at 1/4 resolution, which is not comparable.}
+  \label{tab:published}
 \end{table}
 
 \section{Reproducibility}

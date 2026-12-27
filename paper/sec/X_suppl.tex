@@ -1,0 +1,199 @@
+\section*{Appendix}
+
+All numbers below are copied from the aggregated result tables in the repository (\texttt{docs/results/}); means are over scenes within a seed, then mean $\pm$ standard deviation over three seeds.
+
+\section{Pose leakage controls with and without test-pose refinement}
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabular}{@{}l ccc@{}}
+    \toprule
+    Setting & \makecell{COLMAP\\SfM init} & \makecell{COLMAP\\VGGT init} & \makecell{VGGT\\poses} \\
+    \midrule
+    LLFF 3v & 15.89 / 15.79 & 16.80 / 16.67 & 17.17 / 16.07 \\
+    LLFF 6v & 20.19 / 20.12 & 20.67 / 20.55 & 20.04 / 18.22 \\
+    LLFF 9v & 22.13 / 21.99 & 22.54 / 22.39 & 21.61 / 19.46 \\
+    360 12v & 18.07 / 18.03 & 18.30 / 18.23 & 17.42 / 15.96 \\
+    360 24v & 22.53 / 22.48 & 22.15 / 22.08 & 20.33 / 17.36 \\
+    \bottomrule
+  \end{tabular}
+  \caption{PSNR with test poses refined / not refined, no depth prior.}
+  \label{tab:controls_full}
+\end{table}
+
+\section{VGGT pose error per scene}
+
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{2.6pt}
+  \begin{tabular}{@{}l cccccccc@{}}
+    \toprule
+    LLFF & fern & flower & fortress & horns & leaves & orchids & room & trex \\
+    \midrule
+    3v & 0.09 & 0.17 & 0.18 & 0.18 & 0.33 & 0.33 & 0.04 & 0.26 \\
+    6v & 0.14 & 0.18 & 0.20 & 0.20 & 0.20 & 0.84 & 0.04 & 0.18 \\
+    9v & 0.08 & 0.15 & 0.25 & 0.22 & 0.24 & 0.64 & 0.06 & 0.22 \\
+    \midrule
+    360 & bicycle & bonsai & counter & garden & kitchen & room & stump & \\
+    \midrule
+    12v & 0.63 & 0.64 & 0.85 & 0.30 & 0.62 & 0.92 & 1.44 & \\
+    24v & 0.40 & 0.78 & 0.73 & 0.31 & 0.63 & 0.85 & 0.82 & \\
+    \bottomrule
+  \end{tabular}
+  \caption{Rotation error (degrees) of VGGT's training cameras against full-view COLMAP after similarity alignment. Relative camera-centre errors are 0.008--0.072 (LLFF) and 0.008--0.041 (Mip-NeRF 360).}
+  \label{tab:pose_err}
+\end{table}
+
+\section{Full results tables}
+\Cref{tab:full} lists every cell of the grid with SSIM and LPIPS.
+
+\begin{table*}[t]
+  \centering
+  \small
+  \begin{tabular}{@{}ll l ccc@{}}
+    \toprule
+    Setting & Poses (init) & Prior & PSNR$\uparrow$ & SSIM$\uparrow$ & LPIPS$\downarrow$ \\
+    \midrule
+    \multirow{11}{*}{LLFF 3v}
+      & COLMAP (SfM) & none & $15.89\pm0.10$ & $0.480\pm0.003$ & $0.410\pm0.003$ \\
+      & COLMAP (SfM) & mono & $17.20\pm0.07$ & $0.543\pm0.005$ & $0.364\pm0.005$ \\
+      & COLMAP (SfM) & VGGT, conf. & $16.50\pm0.10$ & $0.517\pm0.008$ & $0.383\pm0.007$ \\
+      & COLMAP (VGGT) & none & $16.80\pm0.06$ & $0.539\pm0.001$ & $0.345\pm0.001$ \\
+      & COLMAP (VGGT) & mono & $17.77\pm0.01$ & $0.566\pm0.001$ & $0.324\pm0.001$ \\
+      & COLMAP (VGGT) & VGGT & $17.53\pm0.06$ & $0.554\pm0.001$ & $0.334\pm0.003$ \\
+      & COLMAP (VGGT) & VGGT, conf. & $17.25\pm0.08$ & $0.556\pm0.002$ & $0.333\pm0.002$ \\
+      & VGGT & none & $17.17\pm0.05$ & $0.578\pm0.001$ & $0.318\pm0.001$ \\
+      & VGGT & mono & $\mathbf{17.85\pm0.04}$ & $0.596\pm0.001$ & $0.304\pm0.001$ \\
+      & VGGT & VGGT & $17.71\pm0.04$ & $\mathbf{0.604\pm0.001}$ & $\mathbf{0.298\pm0.001}$ \\
+      & VGGT & VGGT, conf. & $17.37\pm0.04$ & $0.589\pm0.001$ & $0.309\pm0.001$ \\
+    \midrule
+    \multirow{11}{*}{LLFF 6v}
+      & COLMAP (SfM) & none & $20.19\pm0.19$ & $0.684\pm0.004$ & $0.263\pm0.005$ \\
+      & COLMAP (SfM) & mono & $\mathbf{21.45\pm0.08}$ & $\mathbf{0.729\pm0.001}$ & $\mathbf{0.226\pm0.001}$ \\
+      & COLMAP (SfM) & VGGT, conf. & $20.58\pm0.01$ & $0.700\pm0.002$ & $0.249\pm0.001$ \\
+      & COLMAP (VGGT) & none & $20.67\pm0.04$ & $0.692\pm0.001$ & $0.241\pm0.001$ \\
+      & COLMAP (VGGT) & mono & $21.37\pm0.04$ & $0.706\pm0.000$ & $0.231\pm0.000$ \\
+      & COLMAP (VGGT) & VGGT & $20.98\pm0.06$ & $0.698\pm0.001$ & $0.238\pm0.002$ \\
+      & COLMAP (VGGT) & VGGT, conf. & $20.88\pm0.06$ & $0.700\pm0.001$ & $0.236\pm0.001$ \\
+      & VGGT & none & $20.04\pm0.07$ & $0.675\pm0.001$ & $0.261\pm0.001$ \\
+      & VGGT & mono & $20.55\pm0.04$ & $0.684\pm0.001$ & $0.253\pm0.001$ \\
+      & VGGT & VGGT & $20.47\pm0.03$ & $0.686\pm0.004$ & $0.249\pm0.000$ \\
+      & VGGT & VGGT, conf. & $20.16\pm0.03$ & $0.679\pm0.000$ & $0.257\pm0.001$ \\
+    \midrule
+    \multirow{11}{*}{LLFF 9v}
+      & COLMAP (SfM) & none & $22.13\pm0.22$ & $0.768\pm0.006$ & $0.211\pm0.005$ \\
+      & COLMAP (SfM) & mono & $\mathbf{23.02\pm0.05}$ & $\mathbf{0.794\pm0.001}$ & $\mathbf{0.185\pm0.002}$ \\
+      & COLMAP (SfM) & VGGT, conf. & $22.25\pm0.08$ & $0.770\pm0.003$ & $0.206\pm0.002$ \\
+      & COLMAP (VGGT) & none & $22.54\pm0.07$ & $0.752\pm0.000$ & $0.202\pm0.001$ \\
+      & COLMAP (VGGT) & mono & $22.86\pm0.01$ & $0.760\pm0.000$ & $0.194\pm0.000$ \\
+      & COLMAP (VGGT) & VGGT & $22.68\pm0.04$ & $0.755\pm0.000$ & $0.198\pm0.000$ \\
+      & COLMAP (VGGT) & VGGT, conf. & $22.63\pm0.02$ & $0.755\pm0.000$ & $0.199\pm0.000$ \\
+      & VGGT & none & $21.61\pm0.07$ & $0.721\pm0.001$ & $0.231\pm0.002$ \\
+      & VGGT & mono & $21.92\pm0.02$ & $0.730\pm0.001$ & $0.222\pm0.000$ \\
+      & VGGT & VGGT & $21.78\pm0.01$ & $0.730\pm0.000$ & $0.222\pm0.000$ \\
+      & VGGT & VGGT, conf. & $21.69\pm0.03$ & $0.724\pm0.001$ & $0.227\pm0.001$ \\
+    \midrule
+    \multirow{11}{*}{360 12v}
+      & COLMAP (SfM) & none & $18.07\pm0.04$ & $0.510\pm0.001$ & $0.399\pm0.002$ \\
+      & COLMAP (SfM) & mono & $18.44\pm0.10$ & $\mathbf{0.525\pm0.001}$ & $0.387\pm0.001$ \\
+      & COLMAP (SfM) & VGGT, conf. & $18.29\pm0.04$ & $0.523\pm0.001$ & $0.390\pm0.001$ \\
+      & COLMAP (VGGT) & none & $18.30\pm0.04$ & $0.509\pm0.001$ & $0.382\pm0.001$ \\
+      & COLMAP (VGGT) & mono & $\mathbf{18.53\pm0.04}$ & $0.518\pm0.001$ & $\mathbf{0.375\pm0.001}$ \\
+      & COLMAP (VGGT) & VGGT & $18.44\pm0.02$ & $0.515\pm0.001$ & $0.380\pm0.001$ \\
+      & COLMAP (VGGT) & VGGT, conf. & $18.32\pm0.01$ & $0.515\pm0.000$ & $0.377\pm0.001$ \\
+      & VGGT & none & $17.42\pm0.01$ & $0.428\pm0.001$ & $0.424\pm0.000$ \\
+      & VGGT & mono & $17.66\pm0.02$ & $0.436\pm0.000$ & $0.417\pm0.001$ \\
+      & VGGT & VGGT & $17.51\pm0.03$ & $0.436\pm0.001$ & $0.415\pm0.001$ \\
+      & VGGT & VGGT, conf. & $17.45\pm0.03$ & $0.434\pm0.001$ & $0.417\pm0.001$ \\
+    \midrule
+    \multirow{11}{*}{360 24v}
+      & COLMAP (SfM) & none & $22.53\pm0.04$ & $0.718\pm0.001$ & $0.253\pm0.001$ \\
+      & COLMAP (SfM) & mono & $\mathbf{22.97\pm0.03}$ & $\mathbf{0.728\pm0.000}$ & $\mathbf{0.244\pm0.000}$ \\
+      & COLMAP (SfM) & VGGT, conf. & $22.82\pm0.07$ & $0.727\pm0.002$ & $0.246\pm0.001$ \\
+      & COLMAP (VGGT) & none & $22.15\pm0.08$ & $0.704\pm0.002$ & $0.250\pm0.001$ \\
+      & COLMAP (VGGT) & mono & $22.26\pm0.04$ & $0.708\pm0.000$ & $0.247\pm0.000$ \\
+      & COLMAP (VGGT) & VGGT & $22.16\pm0.03$ & $0.705\pm0.000$ & $0.249\pm0.001$ \\
+      & COLMAP (VGGT) & VGGT, conf. & $22.10\pm0.03$ & $0.705\pm0.000$ & $0.249\pm0.001$ \\
+      & VGGT & none & $20.33\pm0.05$ & $0.567\pm0.001$ & $0.324\pm0.001$ \\
+      & VGGT & mono & $20.50\pm0.04$ & $0.572\pm0.001$ & $0.321\pm0.001$ \\
+      & VGGT & VGGT & $20.46\pm0.02$ & $0.573\pm0.001$ & $0.318\pm0.000$ \\
+      & VGGT & VGGT, conf. & $20.35\pm0.04$ & $0.570\pm0.001$ & $0.322\pm0.001$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{\textbf{All cells}, test poses refined. ``COLMAP (VGGT)'': COLMAP poses with the VGGT point cloud as initialisation. }
+  \label{tab:full}
+\end{table*}
+
+\section{Training-pose refinement at 24 views, per scene}
+
+\begin{table}[H]
+  \centering
+  \small
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{@{}l cccc cc@{}}
+    \toprule
+    & \multicolumn{2}{c}{COLMAP, VGGT init} & \multicolumn{2}{c}{VGGT poses} & \multicolumn{2}{c}{Gap} \\
+    \cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-7}
+    Scene & fixed & refined & fixed & refined & fixed & refined \\
+    \midrule
+    bicycle & 20.90 & 21.32 & 18.72 & 20.71 & 2.18 & 0.61 \\
+    bonsai  & 19.99 & 20.29 & 19.56 & 21.07 & 0.43 & $-0.78$ \\
+    counter & 22.42 & 22.55 & 20.94 & 22.31 & 1.48 & 0.23 \\
+    garden  & 23.23 & 23.45 & 21.45 & 22.82 & 1.78 & 0.63 \\
+    kitchen & 21.63 & 21.29 & 19.62 & 20.33 & 2.01 & 0.95 \\
+    room    & 24.23 & 24.25 & 22.05 & 23.29 & 2.18 & 0.96 \\
+    stump   & 22.33 & 22.62 & 19.85 & 21.47 & 2.47 & 1.16 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Mip-NeRF 360, 24 views, no prior, PSNR with test poses refined, mean of three seeds.}
+  \label{tab:poseopt_scene}
+\end{table}
+
+\section{Re-scoring with longer and focal-aware test-pose refinement}
+
+\begin{table}[H]
+  \centering
+  \small
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{@{}l ccc@{}}
+    \toprule
+    Run (3 seeds $\times$ 7 scenes) & none & 200 steps & 600 steps \\
+    \midrule
+    COLMAP, VGGT init & 22.05 & 22.10 & 22.10 \\
+    \quad + training poses refined & 21.71 & 22.25 & 22.26 \\
+    VGGT poses & 17.34 & 20.32 & 20.32 \\
+    \quad + training poses refined & 18.07 & 21.72 & 21.73 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Mip-NeRF 360, 24 views: PSNR with no, standard and 3$\times$ longer test-pose refinement.}
+  \label{tab:reeval_full}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{3pt}
+  \resizebox{\linewidth}{!}{\begin{tabular}{@{}l c cc@{}}
+    \toprule
+    & VGGT focal & \multicolumn{2}{c}{PSNR standard $\to$ pose + focal (focal scale)} \\
+    \cmidrule(l){3-4}
+    Scene & error & training poses fixed & training poses refined \\
+    \midrule
+    bicycle & 1.2\% & 18.75 $\to$ 18.77 (1.0014) & 20.67 $\to$ 20.71 (1.0004) \\
+    bonsai  & 6.2\% & 19.60 $\to$ 19.68 (1.0052) & 21.17 $\to$ 21.27 (1.0039) \\
+    counter & 0.2\% & 20.91 $\to$ 20.98 (1.0006) & 22.30 $\to$ 22.42 (1.0007) \\
+    garden  & 1.6\% & 21.46 $\to$ 21.52 (1.0008) & 22.77 $\to$ 22.91 (1.0006) \\
+    kitchen & 1.9\% & 19.42 $\to$ 19.70 (1.0031) & 20.18 $\to$ 20.33 (1.0014) \\
+    room    & 2.6\% & 22.06 $\to$ 22.32 (1.0022) & 23.38 $\to$ 23.79 (1.0024) \\
+    stump   & 1.9\% & 19.83 $\to$ 19.89 (1.0048) & 21.49 $\to$ 21.61 (1.0034) \\
+    \bottomrule
+  \end{tabular}}
+  \caption{Focal-aware re-scoring, VGGT poses, Mip-NeRF 360 24 views, seed 0 (300 steps). Seed-0 means: COLMAP with VGGT init $22.07\to22.08$ (fixed) and $22.23\to22.26$ (refined); VGGT poses $20.29\to20.41$ and $21.71\to21.86$.}
+  \label{tab:focal}
+\end{table}
+
+\section{Reproducibility}
+Code, splits, run scripts and every aggregated table are at \url{https://github.com/KunalChavan245/3D-scene-reconstruction-from-few-images}. \TODO{for an anonymous submission, replace the link with an anonymised repository}
+Each run writes its configuration, per-image metrics before and after test-pose refinement, the test cameras and the VGGT pose error to a \texttt{results.json}.

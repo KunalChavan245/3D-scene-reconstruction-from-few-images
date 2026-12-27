@@ -1,6 +1,6 @@
 # 3D scene reconstruction from few images
 
-**An honest-protocol study of few-view 3D Gaussian Splatting: when the camera poses come only from the 3 to 9 input photos, which depth prior actually helps, a monocular one or a multi-view one, and on which kinds of scene does each one hurt?**
+**An honest-protocol study of few-view 3D Gaussian Splatting: when the camera poses come only from the few input photos (3 to 9 on LLFF, 12 or 24 on Mip-NeRF 360), which depth prior actually helps, a monocular one or a multi-view one, and on which kinds of scene does each one hurt?**
 
 > **Status (27 Dec 2026).** Code tested on CPU. The main experiment grid is done on real data: LLFF at 3/6/9 views and Mip-NeRF 360 at 12/24 views, each with both pose sources and all depth priors, plus training-pose refinement at LLFF 3v and Mip-NeRF 360 12v/24v (about 1,800 GPU runs in total). Honest poses cost nothing on LLFF at 3 views but 0.6 to 1.8 dB from 6 views up, and the usual evaluation choices hide most of that. Nothing here claims to beat another method. **The key tables, charts and renders are in [Results](#5-results) below.**
 
@@ -125,7 +125,8 @@ Terms used in the tables:
 2. **Evaluation choices hide most of that cost.** Test-pose refinement removes 60% or more of it in every setting (Mip-NeRF 360 24 views: 4.72 dB before, 1.82 dB after). The initialisation can flip its sign: on LLFF at 3 views, honest poses look 1.29 dB *better* than COLMAP poses, mostly because of the denser VGGT start.
 3. **Refining the training poses during optimisation removes most of the remaining cost on Mip-NeRF 360 at 12 views**: +0.67 dB for VGGT poses vs +0.09 for COLMAP poses, leaving a 0.29 dB gap (18.40 vs 18.11). At 24 views it does the same: +1.40 dB for VGGT poses vs +0.15 for COLMAP poses, shrinking the gap from 1.78 to 0.53 dB (22.25 vs 21.72). The refined cameras barely get closer to COLMAP's (0.77° → 0.69° at 12 views, 0.64° → 0.56° at 24); they get more consistent with the reconstruction. Longer test-pose refinement adds at most 0.01 dB, and also tuning each test camera's focal length closes only about 0.1 dB (gap 1.78 → 1.67 dB fixed, 0.52 → 0.40 dB refined, seed 0), so the remaining gap comes from the reconstruction, not from how the test camera is placed.
 4. **Depth priors: monocular ≥ VGGT depth > confidence-weighted VGGT depth on PSNR at the default weight λ = 0.05**, in every dataset, view count and pose source. Confidence weighting never beat uniform weights. Gains shrink with views: under VGGT poses mono gives +0.86 / +0.51 / +0.31 dB on LLFF at 3 / 6 / 9 views and +0.21 / +0.17 dB on Mip-NeRF 360 at 12 / 24 views. **Caveat: every main table uses λ = 0.05, which is below the best value we tested.** In the λ ablation (LLFF 3 views, VGGT poses, λ 0.0125 to 3.2, 3 seeds) both priors peak at λ = 0.8 (mono 18.18, VGGT depth 18.11 dB, about 0.3 dB above λ = 0.05). There the two are tied on PSNR, and VGGT depth is better on SSIM and LPIPS at every λ ≥ 0.05. So "mono is best" holds only at small λ and only on PSNR.
-5. **A published honest-pose baseline, InstantSplat** (MASt3R, 1,000 iterations, rerun on our splits and scored with our evaluator, seed 0), gets 18.30 dB on LLFF at 3 views. That is 0.18 dB above our best tuned-prior setting and 0.39 dB above our λ 0.05 default. It matches our plain honest runs on Mip-NeRF 360 at 12 views (17.46 vs 17.42). It falls behind at 24 views (18.42 vs 19.87 to 21.72), but that run is confounded by its short training (1,000 vs our 10,000 steps).
+5. **Per scene, priors almost never hurt under honest poses with the dense VGGT start** (8 of 114 scene-level gains negative, none below −0.10 dB). Under COLMAP poses with sparse SfM points they swing both ways: up to +3.38 dB where the sparse start leaves floaters (LLFF room, horns) and down to −0.47 dB for confidence-weighted VGGT depth. Plain VGGT depth beats mono in a stable set of scenes (LLFF leaves and flower, Mip-NeRF 360 garden, kitchen and room). 15 scenes are too few to tie this to scene types. Map: Figure 4 of the [paper draft](paper/main.pdf).
+6. **A published honest-pose baseline, InstantSplat** (MASt3R, 1,000 iterations, rerun on our splits and scored with our evaluator, seed 0), gets 18.30 dB on LLFF at 3 views. That is 0.18 dB above our best tuned-prior setting and 0.39 dB above our λ 0.05 default. It matches our plain honest runs on Mip-NeRF 360 at 12 views (17.46 vs 17.42). It falls behind at 24 views (18.42 vs 19.87 to 21.72), but that run is confounded by its short training (1,000 vs our 10,000 steps).
 
 ### Reviewer checks: second pose estimator, depth-prior weight, InstantSplat
 
@@ -346,10 +347,11 @@ Every option of `ExperimentConfig` (`fewview3d/experiment.py`) is a command-line
 | Pearson and confidence-weighted depth losses, alignment solver | Unit tests for invariances, outlier weighting and gradients |
 | Reference rasteriser | Unit tests: projection, depth, occlusion order, gradients to Gaussians and to the camera |
 | Both protocols end to end, leak guards, test-pose refinement, densification | Tests on the synthetic scene with gsplat's real densification strategy |
-| Command-line scripts and aggregation | Run as subprocesses on a COLMAP export of the synthetic scene |
-| gsplat CUDA rasteriser path | GPU runs since Dec 2026 (gsplat 1.5.3; Kaggle T4 and RTX 4090). Full-view LLFF fern reaches 25.74 dB after the fixes in RESEARCH_LOG |
-| VGGT, Depth Anything V2 and Depth Anything 3 inference | GPU runs; estimated training poses checked against full-view COLMAP (rotation error 0.04° to 1.44°) |
-| InstantSplat adapter | GPU run on all 22 reviewer scenes; ply/pose read-back and scoring tested on CPU with a stand-in |
+| Command-line scripts and aggregation | Run as subprocesses on a COLMAP export of the synthetic scene; used for every real sweep |
+| Test-camera focal tuning | A test simulates a rasteriser without a gradient for K (gsplat 1.5.3 gives none); on the GPU a known 2% focal error was recovered before the re-score |
+| gsplat CUDA rasteriser path | Run on GPU since 22 Dec 2026 (Kaggle T4, then RTX 4090), about 1,800 runs. Full-view LLFF fern scores 25.74 dB PSNR, in line with published numbers, and plain 3DGS at 3 LLFF views scores 15.53 dB, matching the 15.52 dB DNGaussian reports. Found and worked around a gsplat 1.5.3 bug that never resets opacity ([research log](docs/RESEARCH_LOG.md)). |
+| VGGT, Depth Anything V2 and Depth Anything 3 inference | Run on GPU for every scene and view count used in the results (Depth Anything 3 for the reviewer check). VGGT's training poses are checked against full-view COLMAP for every scene (0.04° to 1.44° rotation error, see [How accurate are the honest poses?](#how-accurate-are-the-honest-poses)). |
+| InstantSplat adapter | Run on GPU on all 22 reviewer scenes; ply/pose read-back and scoring tested on CPU with a stand-in |
 
 ## 8. Repository layout
 
@@ -378,13 +380,15 @@ docs/                 RUNNING_ON_GPU.md, RESEARCH_LOG.md, REVIEWER_EXPERIMENTS.m
 - [x] The 2 × 4 grid on LLFF (3/6/9 views), then Mip-NeRF 360 (12/24 views), with initialisation controls
 - [x] Training-pose refinement at LLFF 3v and Mip-NeRF 360 12v
 - [x] Training-pose refinement at Mip-NeRF 360 24v
+- [x] Per-scene help/hurt map of the depth priors (in the paper draft, `paper/`)
+- [x] Paper draft v1: CVPR 2027 template, LaTeX in [`paper/`](paper/)
 - [x] λ ablation (LLFF 3 views, all scenes, 3 seeds); confidence weighting measured in every grid (`vggt` vs `vggt_conf`)
 - [x] Published baselines: InstantSplat rerun on our splits; DNGaussian, FSGS and CoR-GS cited on the same split
 - [x] Depth Anything 3 as a second honest pose estimator
 - [ ] DTU for geometric accuracy (stated limitation)
 - [ ] AnySplat baseline; Depth Anything 3 as a depth prior
-- [ ] Region-level scene-type labels and depth-error maps
-- [x] Paper draft (`paper/`); next: CVPR 2027 workshop and arXiv, then ICCV 2027
+- [ ] Region-level scene-type labels and depth-error maps (15 scenes are too few for scene-type claims)
+- [ ] Submit: CVPR 2027 workshop and arXiv first, then ICCV 2027
 
 ## 10. References
 

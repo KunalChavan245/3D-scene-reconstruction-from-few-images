@@ -121,10 +121,29 @@ Terms used in the tables:
 
 ### Main findings so far
 
-1. **The cost of honest poses grows with the number of views.** With both pose sources starting from the same VGGT point cloud and no depth prior, VGGT poses cost −0.37 dB on LLFF at 3 views (a small gain), then +0.63 at 6 views and +0.93 at 9 views; on Mip-NeRF 360 +0.88 at 12 views and +1.82 at 24 views. VGGT's pose error stays about the same as views are added (0.20° to 0.25° on LLFF, 0.65° to 0.77° on Mip-NeRF 360); the sharper reconstruction makes the same error cost more. The early finding that honest poses are free on forward-facing scenes holds only at 3 views.
+1. **The cost of honest poses grows with the number of views.** With both pose sources starting from the same VGGT point cloud and no depth prior, VGGT poses cost −0.37 dB on LLFF at 3 views (a small gain), then +0.63 at 6 views and +0.93 at 9 views; on Mip-NeRF 360 +0.88 at 12 views and +1.82 at 24 views. VGGT's pose error stays about the same as views are added (0.20° to 0.25° on LLFF, 0.65° to 0.77° on Mip-NeRF 360); the sharper reconstruction makes the same error cost more. The early finding that honest poses are free on forward-facing scenes holds only at 3 views. **A second estimator, Depth Anything 3, gives the same costs** (+0.04 / +0.97 / +0.83 / +1.87 dB at LLFF 3 / 9 and Mip-NeRF 360 12 / 24 views), even though its poses are more accurate on Mip-NeRF 360 (0.42° to 0.54° vs 0.65° to 0.77°). So the finding is not specific to VGGT, and rotation error alone does not explain it.
 2. **Evaluation choices hide most of that cost.** Test-pose refinement removes 60% or more of it in every setting (Mip-NeRF 360 24 views: 4.72 dB before, 1.82 dB after). The initialisation can flip its sign: on LLFF at 3 views, honest poses look 1.29 dB *better* than COLMAP poses, mostly because of the denser VGGT start.
 3. **Refining the training poses during optimisation removes most of the remaining cost on Mip-NeRF 360 at 12 views**: +0.67 dB for VGGT poses vs +0.09 for COLMAP poses, leaving a 0.29 dB gap (18.40 vs 18.11). At 24 views it does the same: +1.40 dB for VGGT poses vs +0.15 for COLMAP poses, shrinking the gap from 1.78 to 0.53 dB (22.25 vs 21.72). The refined cameras barely get closer to COLMAP's (0.77° → 0.69° at 12 views, 0.64° → 0.56° at 24); they get more consistent with the reconstruction. Longer test-pose refinement adds at most 0.01 dB, and also tuning each test camera's focal length closes only about 0.1 dB (gap 1.78 → 1.67 dB fixed, 0.52 → 0.40 dB refined, seed 0), so the remaining gap comes from the reconstruction, not from how the test camera is placed.
-4. **Depth priors: monocular ≥ VGGT depth > confidence-weighted VGGT depth**, in every dataset, view count and pose source on PSNR. Confidence weighting never beat uniform weights. Gains shrink with views: under VGGT poses mono gives +0.86 / +0.51 / +0.31 dB on LLFF at 3 / 6 / 9 views and +0.21 / +0.17 dB on Mip-NeRF 360 at 12 / 24 views.
+4. **Depth priors: monocular ≥ VGGT depth > confidence-weighted VGGT depth on PSNR at the default weight λ = 0.05**, in every dataset, view count and pose source. Confidence weighting never beat uniform weights. Gains shrink with views: under VGGT poses mono gives +0.86 / +0.51 / +0.31 dB on LLFF at 3 / 6 / 9 views and +0.21 / +0.17 dB on Mip-NeRF 360 at 12 / 24 views. **Caveat: every main table uses λ = 0.05, which is below the best value we tested.** In the λ ablation (LLFF 3 views, VGGT poses, λ 0.0125 to 3.2, 3 seeds) both priors peak at λ = 0.8 (mono 18.18, VGGT depth 18.11 dB, about 0.3 dB above λ = 0.05). There the two are tied on PSNR, and VGGT depth is better on SSIM and LPIPS at every λ ≥ 0.05. So "mono is best" holds only at small λ and only on PSNR.
+5. **A published honest-pose baseline, InstantSplat** (MASt3R, 1,000 iterations, rerun on our splits and scored with our evaluator, seed 0), gets 18.30 dB on LLFF at 3 views. That is 0.18 dB above our best tuned-prior setting and 0.39 dB above our λ 0.05 default. It matches our plain honest runs on Mip-NeRF 360 at 12 views (17.46 vs 17.42). It falls behind at 24 views (18.42 vs 19.87 to 21.72), but that run is confounded by its short training (1,000 vs our 10,000 steps).
+
+### Reviewer checks: second pose estimator, depth-prior weight, InstantSplat
+
+Run on 27 Dec 2026 (290 runs, rented 8× RTX 4090). Full tables and reading: [results page](docs/results/2026-12-27_reviewer_da3_lambda.md).
+
+![Cost of honest poses, VGGT vs Depth Anything 3](docs/results/figures/pose_cost_vggt_vs_da3.png)
+
+![Depth-prior weight ablation](docs/results/figures/lambda_llff_3v.png)
+
+| Method (seed 0 unless noted) | LLFF 3v (8 scenes) | Mip-NeRF 360 12v | Mip-NeRF 360 24v |
+|---|---|---|---|
+| InstantSplat (published pose-free pipeline, 1,000 iterations) | **18.30** | 17.46 | 18.42 |
+| Ours: DA3 poses + init, no prior | 16.58 | 17.21 | 19.87 |
+| Ours: VGGT poses + init, mono prior, λ 0.05 / 0.8 | 17.91 / 18.12 | 17.66 (λ 0.05, 3 seeds) | 20.50 (λ 0.05, 3 seeds) |
+| Ours: VGGT poses, training poses refined, no prior (3 seeds) | 17.40 | **18.11** | 21.72 |
+| COLMAP poses (leaky), SfM init, no prior (3 seeds) | 15.89 | 18.07 | **22.53** |
+
+PSNR in dB, test poses refined. Published COLMAP-protocol methods (DNGaussian, FSGS, CoR-GS) are cited, not rerun, in [REVIEWER_EXPERIMENTS.md](docs/REVIEWER_EXPERIMENTS.md#3-published-baselines).
 
 ### Cost of honest poses across view counts
 
@@ -279,7 +298,7 @@ Mip-NeRF 360 garden at 24 views: the VGGT-pose renders (bottom row) look as shar
 
 ### Still to run
 
-Nothing essential. The 27 Dec check found that test-camera misregistration (pose and focal) explains only about 0.1 dB of the honest-pose gap at Mip-NeRF 360 24 views, so the gap reflects the reconstruction itself.
+Nothing essential. All planned GPU runs, including the reviewer checks, are done. The 27 Dec check found that test-camera misregistration (pose and focal) explains only about 0.1 dB of the honest-pose gap at Mip-NeRF 360 24 views, so the gap reflects the reconstruction itself. Not run, and stated as limitations: DTU geometry accuracy, the λ sweep beyond LLFF 3 views, and InstantSplat with longer training at 24 views.
 
 ### Sandbox check (not a result)
 
@@ -328,8 +347,9 @@ Every option of `ExperimentConfig` (`fewview3d/experiment.py`) is a command-line
 | Reference rasteriser | Unit tests: projection, depth, occlusion order, gradients to Gaussians and to the camera |
 | Both protocols end to end, leak guards, test-pose refinement, densification | Tests on the synthetic scene with gsplat's real densification strategy |
 | Command-line scripts and aggregation | Run as subprocesses on a COLMAP export of the synthetic scene |
-| **gsplat CUDA rasteriser path** | **Not run. Written against the gsplat 1.5 API; first GPU run should be treated as a test.** |
-| **VGGT and Depth Anything V2 inference** | **Not run. Pre- and post-processing are tested; the model calls are not.** |
+| gsplat CUDA rasteriser path | GPU runs since Dec 2026 (gsplat 1.5.3; Kaggle T4 and RTX 4090). Full-view LLFF fern reaches 25.74 dB after the fixes in RESEARCH_LOG |
+| VGGT, Depth Anything V2 and Depth Anything 3 inference | GPU runs; estimated training poses checked against full-view COLMAP (rotation error 0.04° to 1.44°) |
+| InstantSplat adapter | GPU run on all 22 reviewer scenes; ply/pose read-back and scoring tested on CPU with a stand-in |
 
 ## 8. Repository layout
 
@@ -344,9 +364,11 @@ fewview3d/            library
   priors/             prior file format, VGGT and Depth Anything V2 runners
   aggregate.py        result tables                 registry.py    datasets, scene types
   synthetic.py        synthetic scene for tests
-scripts/              make_splits, estimate_vggt, precompute_mono_depth, train, run_sweep, aggregate, demo_synthetic
-tests/                43 CPU tests
-docs/                 RUNNING_ON_GPU.md, RESEARCH_LOG.md
+scripts/              make_splits, estimate_vggt (VGGT / DA3), precompute_mono_depth, train, run_sweep, aggregate,
+                      plot_results, plot_pose_cost, make_figures, reeval_saved, reviewer_runs, run_instantsplat,
+                      one-paste rented-GPU scripts (run_all_*.sh, setup_rented_gpu.sh)
+tests/                CPU tests (73), run by GitHub Actions
+docs/                 RUNNING_ON_GPU.md, RESEARCH_LOG.md, REVIEWER_EXPERIMENTS.md, rented-GPU guides, results/
 ```
 
 ## 9. Roadmap
@@ -356,11 +378,13 @@ docs/                 RUNNING_ON_GPU.md, RESEARCH_LOG.md
 - [x] The 2 × 4 grid on LLFF (3/6/9 views), then Mip-NeRF 360 (12/24 views), with initialisation controls
 - [x] Training-pose refinement at LLFF 3v and Mip-NeRF 360 12v
 - [x] Training-pose refinement at Mip-NeRF 360 24v
-- [ ] λ and confidence ablations on one scene, then all scenes
-- [ ] Published baselines on the same splits: FSGS, InstantSplat, AnySplat
-- [ ] DTU for geometric accuracy; Depth Anything 3 as a second multi-view prior
+- [x] λ ablation (LLFF 3 views, all scenes, 3 seeds); confidence weighting measured in every grid (`vggt` vs `vggt_conf`)
+- [x] Published baselines: InstantSplat rerun on our splits; DNGaussian, FSGS and CoR-GS cited on the same split
+- [x] Depth Anything 3 as a second honest pose estimator
+- [ ] DTU for geometric accuracy (stated limitation)
+- [ ] AnySplat baseline; Depth Anything 3 as a depth prior
 - [ ] Region-level scene-type labels and depth-error maps
-- [ ] Paper draft: CVPR 2027 workshop and arXiv first, then ICCV 2027
+- [x] Paper draft (`paper/`); next: CVPR 2027 workshop and arXiv, then ICCV 2027
 
 ## 10. References
 

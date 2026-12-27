@@ -20,5 +20,10 @@ We use VGGT as the honest pose, depth and initialisation source because it provi
 
 \paragraph{Evaluation practice.}
 The standard few-view splits (every eighth image held out, training views spread evenly over the rest) come from RegNeRF~\cite{niemeyer2022regnerf} and are used by FSGS and DNGaussian.
-To our knowledge no prior work has measured how the leaked full-view poses, the initial point cloud and test-time refinement each affect few-view 3DGS results, or how this changes with the number of views.
-\TODO{search once more for 2026 papers on pose leakage / honest evaluation in sparse-view NVS before submission}
+Only a few works question the pose protocol itself.
+SPARF~\cite{truong2023sparf} trains few-view NeRFs from noisy poses and refines the test poses of every method, fixed-pose baselines included.
+SPARS3R~\cite{tang2025spars3r} calls dense-view calibration poses unrealistic in sparse settings, notes that aligning to ground-truth test poses uses information not available in practice, and also refines test poses for all methods.
+Pose-free feed-forward methods such as NoPoSplat~\cite{ye2025noposplat} optimise each target pose against frozen Gaussians to compare fairly with posed baselines, and Gaussian Scenes~\cite{paul2025gaussianscenes} observes that quality reached with posed methods does not carry over to the pose-free setting.
+With dense views, VGGT-X~\cite{liu2025vggtx} finds COLMAP-free 3DGS about 1\dB behind COLMAP-initialised 3DGS on Mip-NeRF 360, and Zaouali \etal~\cite{zaouali2026vggtsparse} build pose-free sparse-view 3DGS on VGGT but compare only with other pose-free methods.
+These works adopt one protocol or compare whole pipelines.
+We are not aware of work that measures how the cost of honest poses changes with the number of views, or that separates it from the initial point cloud and from test-time refinement with matched controls.

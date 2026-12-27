@@ -343,6 +343,26 @@ def test_plot_pose_cost(tmp_path):
     assert list(g) == [("llff", 6)] and abs(g[("llff", 6)][0] - 0.63) < 1e-9 and abs(g[("llff", 6)][1] - 2.33) < 1e-9
     _run("plot_pose_cost.py", md, "--out", tmp_path / "c.png")
     assert (tmp_path / "c.png").stat().st_size > 10_000
+    md2 = tmp_path / "D.md"
+    md2.write_text("## Pose leakage controls: pose source vs initialisation vs refinement\n\n"
+                   "| Dataset | Views | Setting | PSNR, test poses refined | PSNR, not refined | Scenes |\n|---|---|---|---|---|---|\n"
+                   "| llff | 6 | COLMAP poses, DA3 init | 20.50 | 20.40 | 8 |\n"
+                   "| llff | 6 | DA3 poses, DA3 init | 20.00 | 19.00 | 8 |\n")
+    assert abs(gaps([md2], "DA3")[("llff", 6)][1] - 1.40) < 1e-9
+    _run("plot_pose_cost.py", md, md2, "--compare", "--out", tmp_path / "cmp.png")
+    assert (tmp_path / "cmp.png").stat().st_size > 10_000
+
+
+def test_plot_lambda(tmp_path):
+    md = tmp_path / "L.md"
+    md.write_text("## Depth-prior weight (λ_depth) ablation\n\n"
+                  "| Dataset | Views | Poses | Depth prior | λ_depth | PSNR ↑ | SSIM ↑ | LPIPS ↓ | ΔPSNR vs no prior | Scenes | Seeds |\n"
+                  "|---|---|---|---|---|---|---|---|---|---|---|\n"
+                  "| llff | 3 | vggt | mono | 0.0125 | 17.64 ± 0.01 | 0.591 ± 0.001 | 0.307 ± 0.000 | n/a | 8 | 3 |\n"
+                  "| llff | 3 | vggt | mono | 0.2 | 18.02 ± 0.02 | 0.597 ± 0.000 | 0.304 ± 0.001 | n/a | 8 | 3 |\n"
+                  "| llff | 3 | vggt | vggt | 0.2 | 17.97 ± 0.02 | 0.617 ± 0.000 | 0.289 ± 0.000 | n/a | 8 | 3 |\n")
+    out = _run("plot_results.py", md, "--out", tmp_path, "--prefix", "t")
+    assert "t_lambda.png" in out and (tmp_path / "t_lambda.png").stat().st_size > 10_000
 
 
 def test_reeval_summary_table_groups_seeds():

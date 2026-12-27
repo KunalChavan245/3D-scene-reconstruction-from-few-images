@@ -100,10 +100,18 @@ pack
 say "STAGE 6/7 part instantsplat: install (about 10 min), smoke test, 22 scenes 1 per GPU (about 25 min)"
 (
   set -e
-  [ -f $IS/train.py ] || { git clone -q --recursive https://github.com/NVlabs/InstantSplat.git $IS
-                           git -C $IS checkout -q $IS_COMMIT; git -C $IS submodule update -q --init --recursive; }
+  # simple-knn's Inria GitLab refuses clones (2026-12-27), so it comes from a GitHub mirror with the same history
+  [ -f $IS/train.py ] || git clone -q https://github.com/NVlabs/InstantSplat.git $IS
+  git -C $IS checkout -q $IS_COMMIT
+  git -C $IS submodule update -q --init --recursive croco submodules/diff-gaussian-rasterization submodules/fused-ssim
+  [ -f $IS/submodules/simple-knn/setup.py ] || { rm -rf $IS/submodules/simple-knn
+    git clone -q https://github.com/camenduru/simple-knn.git $IS/submodules/simple-knn
+    git -C $IS/submodules/simple-knn checkout -q 60f461f; }
+  sed -i 's/\.data<\([a-z_0-9]*\)>()/.data_ptr<\1>()/g' $IS/submodules/diff-gaussian-rasterization/rasterize_points.cu
   grep -q "<cstdint>" $IS/submodules/diff-gaussian-rasterization/cuda_rasterizer/rasterizer_impl.h || \
     sed -i '1i #include <cstdint>' $IS/submodules/diff-gaussian-rasterization/cuda_rasterizer/rasterizer_impl.h
+  # open3d needs these system libraries in a bare container
+  apt-get update -qq && apt-get install -y -qq libusb-1.0-0 libgl1 libegl1 libgomp1 libx11-6 libglib2.0-0 > /dev/null || echo "apt install of open3d libraries failed"
   python -m pip install -q roma icecream open3d "pyglet<2" scikit-learn
   python -c "import diff_gaussian_rasterization, simple_knn" 2>/dev/null || \
     (cd $IS && python -m pip install -q --no-build-isolation submodules/simple-knn submodules/diff-gaussian-rasterization)

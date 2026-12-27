@@ -231,6 +231,49 @@ def plot_poseopt(tabs, title, path):
     return True
 
 
+def plot_lambda(tabs, title, path):
+    """PSNR (and SSIM) against λ_depth from the "Depth-prior weight" table, one line per prior."""
+    rows = section(tabs, "Depth-prior weight")
+    lines: dict[str, list[tuple[float, float, float | None, float]]] = {}
+    for r in rows:
+        if len(r) < 8:
+            continue
+        m, sd = mean_std(r[5])
+        ss = mean_std(r[6])[0]
+        if m is None or ss is None:
+            continue
+        lines.setdefault(f"{ {'vggt': 'VGGT', 'da3': 'DA3', 'colmap': 'COLMAP'}.get(r[2], r[2])} poses, {PRIOR_LABELS.get(r[3], r[3]).replace(chr(10), ' ')}", []).append(
+            (float(r[4]), m, sd, ss))
+    if not lines:
+        return False
+    import matplotlib.pyplot as plt
+
+    fig, axes = plt.subplots(1, 2, figsize=(10.4, 4.2), dpi=200)
+    for (name, pts), col in zip(sorted(lines.items()), COLORS.values()):
+        pts.sort()
+        xs = [p[0] for p in pts]
+        axes[0].errorbar(xs, [p[1] for p in pts], yerr=[p[2] or 0.0 for p in pts], fmt="-o", ms=6, color=col,
+                         elinewidth=2, capsize=0, markeredgecolor="white", markeredgewidth=1.5, label=name, zorder=3)
+        axes[1].plot(xs, [p[3] for p in pts], "-o", ms=6, color=col, markeredgecolor="white",
+                     markeredgewidth=1.5, label=name, zorder=3)
+        for ax, k in ((axes[0], 1), (axes[1], 3)):
+            ax.annotate(f"{pts[-1][k]:.2f}" if k == 1 else f"{pts[-1][k]:.3f}", (xs[-1], pts[-1][k]),
+                        xytext=(6, 0), textcoords="offset points", va="center", color=col, fontsize=8)
+    for ax, lab in ((axes[0], "PSNR (dB)"), (axes[1], "SSIM")):
+        ax.set_xscale("log", base=2)
+        allx = sorted({p[0] for v in lines.values() for p in v})
+        ax.set_xticks(allx, [f"{v:g}" for v in allx], color=TEXT)
+        ax.minorticks_off()
+        ax.set_xlabel("λ_depth (log scale; default 0.05)", color=TEXT2)
+        _style(ax, lab)
+    axes[0].legend(frameon=False, loc="lower right", fontsize=9, labelcolor=TEXT)
+    fig.suptitle(title, color=TEXT, x=0.01, ha="left", fontsize=11)
+    fig.tight_layout()
+    fig.savefig(path)
+    plt.close(fig)
+    return True
+
+
 def main():
     global VIEWS
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -262,6 +305,9 @@ def main():
         written.append(f)
     f = out / f"{args.prefix}_poseopt.png"
     if plot_poseopt(tabs, f"Training poses fixed vs refined during optimisation{lab}", f):
+        written.append(f)
+    f = out / f"{args.prefix}_lambda.png"
+    if plot_lambda(tabs, f"Depth-prior weight λ_depth{lab}", f):
         written.append(f)
     for f in written:
         print("wrote", f)

@@ -1,6 +1,8 @@
 # Milestone C: honest poses × depth priors on LLFF, 3 views
 
 > **Later result (2026-12-24):** the finding below that honest poses cost nothing on LLFF holds at 3 views only. At LLFF 6 and 9 views, with the same matched initialisation, honest poses cost 0.63 and 0.93 dB without a prior. See [training-pose refinement and view counts](2026-12-24_poseopt_and_views.md).
+>
+> **Later result (2026-12-27):** all priors here use λ_depth = 0.05. In the λ ablation both priors do best at λ = 0.8, where mono and VGGT depth tie on PSNR (18.18 vs 18.11) and VGGT depth is better on SSIM and LPIPS. See [reviewer checks](2026-12-27_reviewer_da3_lambda.md).
 
 Run by kunal on a rented 8× RTX 4090 machine (GPU.ai), 16 sweep processes (2 per GPU), started 21:46 UTC and finished by about 22:40 UTC on 2026-12-23, with no errors in any log. Code: main after PR #6 (`52d4ed3`; later commits only change docs).
 Command per process: `python scripts/run_sweep.py --dataset llff --views 3 --seeds 0 1 2 --cells vggt:none vggt:vggt_conf colmap:none colmap:none:prior colmap:vggt_conf vggt:mono colmap:mono vggt:vggt --no-save-gaussians --shard i --num-shards 16`.

@@ -66,6 +66,8 @@ def prior_points(tabs: dict) -> dict[tuple[str, str], tuple[float, float | None]
             pts[("COLMAP poses, SfM init", prior)] = mean_std(psnr)
         elif pose == "vggt":
             pts[("VGGT poses, VGGT init", prior)] = mean_std(psnr)
+        elif pose == "da3":
+            pts[("DA3 poses, DA3 init", prior)] = mean_std(psnr)
     for row in section(tabs, "Depth priors with matched initialisation"):
         _, _, setting, prior, psnr = row[:5]
         pts[(setting, prior)] = mean_std(psnr)
@@ -117,6 +119,8 @@ def plot_controls(tabs, title, path):
     rows = section(tabs, "Pose leakage controls")
     if not rows:
         return False
+    seen = set()  # with several honest models, the COLMAP + SfM baseline repeats in each block
+    rows = [r for r in rows if not (r[2] in seen or seen.add(r[2]))]
     labels = [r[2] for r in rows]
     ref = [mean_std(r[3])[0] for r in rows]
     raw = [mean_std(r[4])[0] for r in rows]
@@ -150,10 +154,14 @@ def plot_controls(tabs, title, path):
     return True
 
 
-def plot_pose_error(tabs, title, path):
+def plot_pose_error(tabs, title, path, model="VGGT"):
     import matplotlib.pyplot as plt
 
     rows = section(tabs, "Honest pose accuracy")
+    if rows and len(rows[0]) >= 6:  # newer tables carry a Model column (VGGT, DA3)
+        rows = [[r[0], r[1], *r[3:]] for r in rows if r[2] == model]
+    elif model != "VGGT":
+        rows = []
     if not rows:
         return False
     scenes = [r[2] for r in rows]
@@ -248,6 +256,9 @@ def main():
         written.append(f)
     f = out / f"{args.prefix}_pose_error.png"
     if plot_pose_error(tabs, f"VGGT training-pose rotation error vs full-view COLMAP{lab}", f):
+        written.append(f)
+    f = out / f"{args.prefix}_pose_error_da3.png"
+    if plot_pose_error(tabs, f"DA3 training-pose rotation error vs full-view COLMAP{lab}", f, model="DA3"):
         written.append(f)
     f = out / f"{args.prefix}_poseopt.png"
     if plot_poseopt(tabs, f"Training poses fixed vs refined during optimisation{lab}", f):

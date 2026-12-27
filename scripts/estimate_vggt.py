@@ -1,12 +1,13 @@
-"""Honest poses and multi-view depth: run VGGT on the training views of each split only.
+"""Honest poses and multi-view depth: run VGGT (or DA3) on the training views of each split only.
 
     python scripts/estimate_vggt.py --dataset llff --views 3 6 9
+    python scripts/estimate_vggt.py --model da3 --dataset llff --views 3    # second pose estimator
 
-Writes priors/<dataset>/<scene>/vggt_<n>views.npz and, for each, a small
-vggt_<n>views_pose_error.json (diagnostic only: distance of the estimated training
+Writes priors/<dataset>/<scene>/<model>_<n>views.npz and, for each, a small
+<model>_<n>views_pose_error.json (diagnostic only: distance of the estimated training
 poses from full-view COLMAP). A prior that already exists for the same training
 views is kept, so every run of a sweep that spans several sessions uses the same
-prior; pass --overwrite to recompute. Needs a GPU and the vggt package.
+prior; pass --overwrite to recompute. Needs a GPU and the vggt (or depth_anything_3) package.
 """
 
 import argparse
@@ -16,16 +17,27 @@ from _common import add_data_args, load_scene, scenes_of
 
 from fewview3d.geometry import invert_se3, pose_errors
 from fewview3d.priors import load_mv_prior, mv_prior_path, save_mv_prior
-from fewview3d.priors.vggt_runner import run_vggt
 from fewview3d.registry import DATASETS, prior_dir, split_dir
 from fewview3d.splits import load_split, split_filename
+
+
+def load_model(args):
+    if args.model == "vggt":
+        from vggt.models.vggt import VGGT
+
+        return VGGT.from_pretrained(args.checkpoint or "facebook/VGGT-1B").to(args.device).eval()
+    from fewview3d.priors.da3_runner import DEFAULT_CHECKPOINT, load_da3
+
+    return load_da3(args.checkpoint or DEFAULT_CHECKPOINT, args.device)
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     add_data_args(p)
     p.add_argument("--views", type=int, nargs="*", default=None)
-    p.add_argument("--checkpoint", default="facebook/VGGT-1B")
+    p.add_argument("--model", choices=["vggt", "da3"], default="vggt", help="which multi-view model to run")
+    p.add_argument("--checkpoint", default=None,
+                   help="default: facebook/VGGT-1B for vggt, depth-anything/DA3-GIANT-1.1 for da3")
     p.add_argument("--device", default="cuda")
     p.add_argument("--overwrite", action="store_true", help="recompute priors that already exist")
     args = p.parse_args()
@@ -38,7 +50,7 @@ def main():
             split = load_split(split_dir(args.work_root, args.dataset, name) / split_filename(n), scene.names)
             tr = split["train"]
             names = [scene.names[i] for i in tr]
-            path = mv_prior_path(prior_dir(args.work_root, args.dataset, name), len(tr))
+            path = mv_prior_path(prior_dir(args.work_root, args.dataset, name), len(tr), model=args.model)
             status = "computed"
             prior = None
             if path.exists() and not args.overwrite:
@@ -47,11 +59,13 @@ def main():
                 except ValueError as e:  # computed from other views: recompute
                     print(f"{path}: {e}")
             if prior is None:
+                if args.model == "vggt":
+                    from fewview3d.priors.vggt_runner import run_vggt as run
+                else:
+                    from fewview3d.priors.da3_runner import run_da3 as run
                 if model is None:
-                    from vggt.models.vggt import VGGT
-
-                    model = VGGT.from_pretrained(args.checkpoint).to(args.device).eval()
-                prior = run_vggt(scene.images[tr], names, model=model, device=args.device)
+                    model = load_model(args)
+                prior = run(scene.images[tr], names, model=model, device=args.device)
                 save_mv_prior(path, prior)
             # Diagnostic only: how far are the estimated poses from full-view COLMAP?
             err = pose_errors(invert_se3(prior.w2c), invert_se3(scene.w2c[tr]))

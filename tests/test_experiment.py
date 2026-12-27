@@ -328,3 +328,43 @@ def test_scaling_view_axes_equals_scaling_focal(world):
     a = render(p, w2c[None], K2[None], W, H, sh_degree=0)[0]
     b = render(p, (torch.diag(torch.tensor([f, f, 1.0, 1.0])) @ w2c)[None], K[None], W, H, sh_degree=0)[0]
     assert torch.allclose(a, b, atol=1e-4)
+
+
+def test_second_pose_estimator_da3(world, tmp_path):
+    """pose_source=da3 reads da3_<n>views.npz (same format as VGGT's); names and mixing rules."""
+    from fewview3d.experiment import resolve_mv_model
+
+    scene, depth, split = world
+    tr = split["train"]
+    save_mv_prior(mv_prior_path(tmp_path, len(tr), model="da3"),
+                  fake_multiview_prior(scene, depth, tr, scale=2.5, proc_scale=0.5))
+    cfg = ExperimentConfig(pose_source="da3", **FAST)
+    assert cfg.run_name() == "pose-da3_prior-none_3v_seed0" and resolve_mv_model(cfg) == "da3"
+    res = run_experiment(scene, split, cfg, prior_dir=tmp_path, log=None)
+    d = res["diagnostics"]
+    assert d["mv_model"] == "da3" and d["init"] == "prior"
+    assert d["train_pose_error"]["sim3_scale"] == pytest.approx(2.5, rel=1e-4)
+    assert res["metrics"]["psnr"] > 20
+    # the COLMAP-pose control can start from the DA3 point cloud; its name says which model
+    ctrl = ExperimentConfig(init="prior", mv_model="da3", **FAST)
+    assert ctrl.run_name() == "pose-colmap_prior-none_3v_seed0_init-prior_mv-da3"
+    _, _, _, _, diag = build_protocol(scene, split, ctrl, tmp_path, torch.device("cpu"))
+    assert diag["mv_model"] == "da3"
+    # mv_model only matters (and only shows in the name) when a point cloud is read
+    assert ExperimentConfig(mv_model="da3").run_name() == "pose-colmap_prior-none_3v_seed0"
+    # no VGGT prior was written here, so a VGGT run must fail rather than read DA3's file
+    with pytest.raises(FileNotFoundError):
+        run_experiment(scene, split, ExperimentConfig(pose_source="vggt", **FAST), prior_dir=tmp_path, log=None)
+    with pytest.raises(ValueError, match="VGGT depth"):
+        resolve_mv_model(ExperimentConfig(pose_source="da3", depth_prior="vggt"))
+    with pytest.raises(ValueError, match="unknown mv_model"):
+        resolve_mv_model(ExperimentConfig(pose_source="da3", mv_model="nope"))
+
+
+def test_lambda_depth_goes_into_the_run_name():
+    assert ExperimentConfig(depth_prior="mono").run_name() == "pose-colmap_prior-mono_3v_seed0"
+    assert ExperimentConfig(depth_prior="mono", lambda_depth=0.2).run_name() == "pose-colmap_prior-mono_3v_seed0_ld0.2"
+    assert (ExperimentConfig(pose_source="vggt", depth_prior="vggt", lambda_depth=0.0125, init="random").run_name()
+            == "pose-vggt_prior-vggt_3v_seed0_init-random_ld0.0125")
+    # without a prior the weight does nothing, so it stays out of the name
+    assert ExperimentConfig(lambda_depth=0.2).run_name() == "pose-colmap_prior-none_3v_seed0"

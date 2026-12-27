@@ -58,7 +58,7 @@ if [ $OK_DA3 = 1 ]; then
 fi
 
 say "STAGE 3/7 GPU smoke test of the DA3 code (about 3 min)"
-SM=$BASE/smoke; mkdir -p $SM/priors/llff/fern; cp -r $W/splits $SM/ 2>/dev/null; cp $W/priors/llff/fern/*.npz $SM/priors/llff/fern/ 2>/dev/null
+SM=$BASE/smoke; mkdir -p $SM/priors/llff/fern $SM/splits; cp -r $W/splits/. $SM/splits/; cp $W/priors/llff/fern/*.npz $SM/priors/llff/fern/ 2>/dev/null
 if [ $OK_DA3 = 1 ]; then
   python scripts/run_sweep.py --dataset llff --scenes fern --views 3 --seeds 0 --cells da3:none colmap:none:prior \
       --mv-model da3 --work-root $SM --max-steps 300 --no-save-gaussians > $BASE/smoke_da3.log 2>&1 \

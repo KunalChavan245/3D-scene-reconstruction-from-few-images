@@ -97,3 +97,10 @@ One entry per working session: what was run, the exact command, the result, and 
 - Check why confidence weighting hurts (weight maps vs where the prior helps; `threshold` mode).
 - Training-pose refinement at Mip-NeRF 360 24 views (the largest gap, 1.82 dB), if it fits Kaggle's free GPU.
 - Check how much of the measured cost comes from evaluating against COLMAP test cameras (longer test-pose refinement, train-view PSNR).
+
+## 2026-12-27: Training-pose refinement at Mip-NeRF 360 24 views (84 runs, rented 8× RTX 4090)
+
+- Refining the training poses shrinks the honest-pose gap from 1.78 to 0.53 dB (VGGT +1.40, COLMAP +0.15). Rotation error vs COLMAP only drops from 0.64° to 0.56°. Details in [results page](results/2026-12-27_mipnerf360_24v_poseopt.md).
+- 600-step test-pose refinement adds at most 0.01 dB over 200 steps.
+- Bug: the focal-length re-score was a no-op on the GPU (gsplat 1.5.3 gives no gradient for K, while the CPU reference rasteriser does, so the CPU tests passed). Fixed by tuning the focal through the view matrix, diag(f, f, 1, 1) @ w2c, which renders the same image. A test now simulates a rasteriser without a K gradient.
+- Setup crash first: parallel downloads raced on `os.makedirs` (Python 3.10 `ZipFile.extract`); fixed in PR 20.

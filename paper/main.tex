@@ -1,0 +1,68 @@
+% First full draft, 27 Dec 2026. Built on the CVPR 2027 author kit
+% (https://github.com/cvpr-org/author-kit); cvpr.sty, ieeenat_fullname.bst and
+% preamble.tex are copied from it unchanged.
+%
+% Build:  cd paper && latexmk -pdf main.tex
+% Figures: python paper/scripts/make_paper_figures.py   (from the repo root)
+%
+% Red [TODO: ...] marks are gaps only the author can fill (affiliation, venue,
+% optional extra experiments). Comment out \renewcommand{\TODO} below to hide them.
+
+\documentclass[10pt,twocolumn,letterpaper]{article}
+
+%%%%%%%%% PAPER TYPE
+% \usepackage{cvpr}              % camera-ready
+% \usepackage[review]{cvpr}      % anonymous review version (workshop / main track submission)
+\usepackage[pagenumbers]{cvpr}   % arXiv-style draft with page numbers
+
+\input{preamble}
+
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{makecell}
+\usepackage{float}
+\usepackage{newunicodechar}
+\newunicodechar{°}{\ensuremath{^\circ}}
+\usepackage{siunitx}
+\sisetup{detect-weight=true, detect-family=true}
+\usepackage{xspace}
+
+\definecolor{cvprblue}{rgb}{0.21,0.49,0.74}
+\usepackage[pagebackref,breaklinks,colorlinks,allcolors=cvprblue]{hyperref}
+
+\def\confName{CVPR}
+\def\confYear{2027}
+
+\newcommand{\dB}{\,dB\xspace}
+
+%%%%%%%%% TITLE
+\title{What Honest Evaluation Changes in Few-View Gaussian Splatting:\\Poses, Initialisation and Depth Priors}
+
+%%%%%%%%% AUTHORS
+\author{Kunal Chavan\\
+\TODO{affiliation}\\
+{\tt\small \TODO{email}}
+}
+
+\begin{document}
+\maketitle
+
+\input{sec/0_abstract}
+\input{sec/1_intro}
+\input{sec/2_related}
+\input{sec/3_protocol}
+\input{sec/4_setup}
+\input{sec/5_results}
+\input{sec/6_discussion}
+
+{
+    \small
+    \bibliographystyle{ieeenat_fullname}
+    \bibliography{main}
+}
+
+\clearpage
+\appendix
+\input{sec/X_suppl}
+
+\end{document}

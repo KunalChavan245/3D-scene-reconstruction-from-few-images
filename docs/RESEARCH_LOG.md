@@ -7,7 +7,7 @@ One entry per working session: what was run, the exact command, the result, and 
 - Wrote the library, scripts and tests (see README section 8).
 - `python -m pytest`: 43 tests pass on CPU (PyTorch 2.15, gsplat 1.5.3, Python 3.13).
 - `python scripts/demo_synthetic.py`: both protocols run end to end on the synthetic scene and produce `assets/sandbox_check.png`. Synthetic data with simulated priors; not a result.
-- Not yet run: the gsplat CUDA path, VGGT inference, Depth Anything V2 inference, any real dataset.
+- Not yet run: the gsplat CUDA path, VGGT inference, Depth Anything V2 inference, any real dataset. (All of these have run on GPU since 22 Dec 2026; see the entries below.)
 - Design decisions worth remembering:
   - Scene scale is the extent of the *training* cameras in both protocols, so learning rates and densification thresholds do not depend on held-out cameras.
   - The Sim(3) between the COLMAP frame and the estimated frame uses averaged relative rotations plus the spread of camera centres, because three forward-facing cameras can be nearly collinear and a centres-only (Umeyama) fit is then ill-posed.

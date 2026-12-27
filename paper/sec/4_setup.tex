@@ -1,0 +1,25 @@
+\section{Experimental setup}
+\label{sec:setup}
+
+\paragraph{Datasets.}
+\emph{LLFF}~\cite{mildenhall2019llff}: eight forward-facing scenes at 1/8 resolution ($504\times378$), 3, 6 and 9 training views; the raw downsampled images are used as pinhole images, as in the published protocol.
+\emph{Mip-NeRF 360}~\cite{barron2022mipnerf360}: the seven public scenes (bicycle, bonsai, counter, garden, kitchen, room, stump) at 1/8 resolution, undistorted and cropped to the valid region, 12 and 24 training views and 16 to 39 test views per scene.
+We use more views on Mip-NeRF 360 because 3 views of a 360° capture barely overlap.
+
+\paragraph{Implementation.}
+All runs use gsplat~\cite{ye2025gsplat} (version 1.5.3) with its default densification strategy: 10k iterations, spherical harmonics up to degree 3, the 3DGS loss $(1-\lambda)\mathcal{L}_1 + \lambda\,\mathcal{L}_{\text{D-SSIM}}$ with $\lambda=0.2$, densification every 100 steps from step 500 to step 5{,}000 (gradient threshold $2\times10^{-4}$), and an opacity reset every 3{,}000 steps.
+gsplat 1.5.3 never triggers its own opacity reset because of an operator-precedence bug, so the training loop resets opacity itself; without this the full-view LLFF fern scene reached only $20.3$\dB instead of $25.7$\dB in our sanity check.
+As a further check, plain 3DGS with COLMAP poses scores $15.53\pm0.20$\dB at 3 LLFF views without test-pose refinement, in line with the $15.52$\dB reported for 3DGS by DNGaussian~\cite{li2024dngaussian}.
+
+\paragraph{Depth priors.}
+All depth losses are added with weight $0.05$ and use only pixels that the current render covers (rendered opacity above $0.5$).
+\begin{itemize}
+  \item \textbf{mono}: relative inverse depth from Depth Anything V2 Large~\cite{yang2024depthanythingv2}, compared to the rendered inverse depth with a Pearson-correlation loss, which is invariant to the unknown scale and shift~\cite{zhu2024fsgs,xiong2023sparsegs}.
+  \item \textbf{VGGT depth}: VGGT's depth maps for the training views, with an $\mathcal{L}_1$ loss normalised by the mean prior depth. Under VGGT poses prior and cameras share one frame, so no alignment is applied; under COLMAP poses the prior is aligned to the render with a per-image least-squares scale and shift.
+  \item \textbf{VGGT depth, confidence-weighted}: the same loss with per-pixel weights from VGGT's confidence, ramping linearly from 0 at the 20th to 1 at the 80th confidence percentile of each image.
+\end{itemize}
+
+\paragraph{Grid.}
+Each setting (dataset and view count) runs 11 cells: \{COLMAP poses with SfM init, COLMAP poses with VGGT init, VGGT poses\} crossed with the priors (COLMAP with SfM init was run with no prior, mono and confidence-weighted VGGT depth only), plus training-pose refinement at LLFF 3 views and Mip-NeRF 360 12 and 24 views.
+Every cell uses three seeds.
+In total the results in this paper come from 1{,}743 training runs, about three minutes each on an RTX 4090 at 10k steps, run on rented 8-GPU machines; reruns of overlapping cells in different sessions agree within $0.13$\dB.

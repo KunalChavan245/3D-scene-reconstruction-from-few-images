@@ -40,7 +40,11 @@ def main():
     p.add_argument("results_md", nargs="+")
     p.add_argument("--out", default="results/figures/pose_cost_vs_views.png")
     p.add_argument("--model", default="VGGT", choices=["VGGT", "DA3"], help="which honest pose estimator")
+    p.add_argument("--compare", action="store_true",
+                   help="one bar per estimator (VGGT and DA3) where both were run; test poses refined and not")
     args = p.parse_args()
+    if args.compare:
+        return compare(args)
     g = gaps(args.results_md, args.model)
     if not g:
         raise SystemExit("no pose leakage controls table found")
@@ -67,6 +71,39 @@ def main():
     _style(ax, f"PSNR lost with {args.model} poses (dB)")
     ax.set_title(f"Cost of honest poses, same {args.model} start, no depth prior", color=TEXT, loc="left", fontsize=11)
     ax.legend(frameon=False, loc="upper left", fontsize=9, labelcolor=TEXT)
+    fig.tight_layout()
+    Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(args.out)
+    plt.close(fig)
+    print("wrote", args.out)
+
+
+def compare(args):
+    gv, gd = gaps(args.results_md, "VGGT"), gaps(args.results_md, "DA3")
+    keys = [k for k in gv if k in gd]
+    if not keys:
+        raise SystemExit("no dataset/view count has both VGGT and DA3 pose leakage controls")
+    import matplotlib.pyplot as plt
+
+    fig, axes = plt.subplots(1, 2, figsize=(10.4, 4.4), dpi=200, sharey=True)
+    x = list(range(len(keys)))
+    w = 0.36
+    vals = [gv[k][i] for k in keys for i in (0, 1)] + [gd[k][i] for k in keys for i in (0, 1)]
+    for ax, idx, title in ((axes[0], 0, "test poses refined (the usual protocol)"), (axes[1], 1, "test poses not refined")):
+        for off, g, name, col in ((-w / 2 - 0.01, gv, "VGGT", COLORS["series1"]), (w / 2 + 0.01, gd, "DA3", COLORS["series3"])):
+            bars = ax.bar([i + off for i in x], [g[k][idx] for k in keys], w, color=col, zorder=3, label=f"{name} poses")
+            for b in bars:
+                v = b.get_height()
+                ax.annotate(f"{v:+.2f}", (b.get_x() + b.get_width() / 2, v), xytext=(0, 3 if v >= 0 else -11),
+                            textcoords="offset points", ha="center", color=TEXT, fontsize=7.5)
+        ax.axhline(0, color="#bbbbbb", linewidth=1, zorder=2)
+        ax.set_xticks(x, [f"{NAMES.get(d, d)}\n{n} views" for d, n in keys], color=TEXT, fontsize=8.5)
+        _style(ax, "PSNR lost with honest poses (dB)" if idx == 0 else "")
+        ax.set_title(title, color=TEXT, loc="left", fontsize=10)
+    axes[0].set_ylim(min(0, min(vals)) - 0.5, max(vals) * 1.15)
+    axes[0].legend(frameon=False, loc="upper left", fontsize=9, labelcolor=TEXT)
+    fig.suptitle("Cost of honest poses vs COLMAP poses, same start point cloud, no depth prior",
+                 color=TEXT, x=0.01, ha="left", fontsize=11)
     fig.tight_layout()
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(args.out)

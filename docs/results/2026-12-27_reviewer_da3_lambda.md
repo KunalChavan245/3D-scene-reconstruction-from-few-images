@@ -1,0 +1,84 @@
+# Reviewer runs: a second honest pose estimator (Depth Anything 3) and the depth-prior weight λ
+
+Run 2026-12-27 on a rented 8x RTX 4090 machine (GPU.ai) with `scripts/run_all_reviewer.sh`. 172 of 172 runs finished with
+no errors: part `da3` 60 runs (seed 0), part `lambda` 112 runs. The raw aggregate is
+[raw/reviewer_da3_lambda_RESULTS.md](raw/reviewer_da3_lambda_RESULTS.md) and the DA3 pose errors are in
+[raw/da3_pose_errors.txt](raw/da3_pose_errors.txt). Every number below comes from those two files or from the earlier
+VGGT result pages.
+
+The third part (InstantSplat as a rerun baseline) did not run, because its install failed. See "InstantSplat" at the end.
+
+## 1. Is the honest-pose cost specific to VGGT? No.
+
+Depth Anything 3 (`depth-anything/DA3-GIANT-1.1`) estimates the training poses and the starting point cloud from the
+training views only, exactly as VGGT did. The control is the same as before: COLMAP poses with the same DA3 point
+cloud (`colmap:none:prior --mv-model da3`), so the only difference is the pose source. No depth prior, seed 0.
+
+![Honest-pose cost, VGGT vs DA3](figures/pose_cost_vggt_vs_da3.png)
+
+| Dataset | Views | COLMAP poses, DA3 init | DA3 poses, DA3 init | **DA3 gap** (unrefined) | VGGT gap (unrefined) |
+|---|---|---|---|---|---|
+| LLFF | 3 | 16.62 | 16.58 | **+0.04** (+0.92) | −0.37 (+0.60) |
+| LLFF | 9 | 21.93 | 20.96 | **+0.97** (+2.48) | +0.93 (+2.93) |
+| Mip-NeRF 360 | 12 | 18.04 | 17.21 | **+0.83** (+1.68) | +0.88 (+2.27) |
+| Mip-NeRF 360 | 24 | 21.74 | 19.87 | **+1.87** (+3.38) | +1.82 (+4.72) |
+
+PSNR in dB, test poses refined (200 steps) unless marked unrefined. The VGGT gaps are the matched-init controls from the
+earlier pages (LLFF 3v from Milestone C, 3 seeds; the others from the 2026-12-24 session, 3 seeds). The DA3 rows are one
+seed, but the seed spread of the scene-mean PSNR has been about 0.04 dB in every VGGT table.
+
+What this shows:
+
+- With the usual protocol (test poses refined), the cost of honest poses is almost the same for both estimators, and for
+  both it grows with the number of views: about 0 dB at LLFF 3 views up to about 1.85 dB at Mip-NeRF 360 24 views.
+- Without test-pose refinement DA3 costs less than VGGT on three of the four settings. Test-pose refinement hides that
+  difference.
+- DA3's training poses are more accurate than VGGT's on Mip-NeRF 360 (mean rotation error 0.54° vs 0.77° at 12 views,
+  0.42° vs 0.65° at 24 views) and about the same on LLFF (0.25° vs 0.20° at 3 views, 0.24° vs 0.23° at 9 views). Even so,
+  the refined gap is the same. So rotation error alone does not explain the gap. This matches the 24-view result that
+  training-pose refinement removes most of the gap while the rotation error barely moves (0.64° to 0.56°).
+
+![DA3 training-pose rotation error](figures/da3_pose_error.png)
+
+## 2. Depth-prior weight λ_depth
+
+LLFF, 3 views, VGGT poses and VGGT init. λ = 0.0125 and 0.2 with 3 seeds; λ = 0.05 (the default used in every other
+result) is a seed-0 rerun as a reproduction check.
+
+![λ ablation](figures/lambda_llff_3v.png)
+
+| λ_depth | Mono depth PSNR / SSIM / LPIPS | VGGT depth PSNR / SSIM / LPIPS | Mono − VGGT (PSNR) | Scene-seeds where mono wins |
+|---|---|---|---|---|
+| 0.0125 | 17.64 / 0.591 / 0.307 | 17.44 / 0.590 / 0.307 | +0.20 | 21 of 24 |
+| 0.05 (seed 0) | 17.91 / 0.598 / 0.303 | 17.73 / 0.603 / 0.297 | +0.18 | 8 of 8 |
+| 0.2 | 18.02 / 0.597 / 0.304 | 17.97 / 0.617 / 0.289 | +0.04 | 12 of 24 |
+
+- **Reproduction:** the λ = 0.05 rerun (17.91 / 17.73) matches the earlier 3-seed means (17.85 / 17.71) within 0.06 dB.
+- **Both priors improve as λ grows**, and neither has levelled off at 0.2. The default 0.05 is not the best value for
+  either prior.
+- **The mono-over-VGGT lead in PSNR shrinks with λ:** 0.20 dB at 0.0125, 0.18 at 0.05, 0.04 at 0.2, where the two tie
+  (each wins 12 of 24 scene-seeds). VGGT depth already has better SSIM and LPIPS from λ = 0.05 on, and the margin widens at
+  0.2 (SSIM 0.617 vs 0.597, LPIPS 0.289 vs 0.304).
+- So the earlier claim "the monocular prior is best" holds only at small λ and only for PSNR. At λ = 0.2 the multi-view
+  prior is as good in PSNR and better in SSIM and LPIPS.
+- Not measured here: ΔPSNR against no prior (the `vggt:none` cell was not rerun; the earlier 3-seed value is 17.17 dB),
+  and whether either prior keeps improving above λ = 0.2. λ = 0.8 and 3.2 were offered as a follow-up.
+
+## 3. InstantSplat
+
+The InstantSplat install failed on the rented machine. Its `simple-knn` submodule is hosted on gitlab.inria.fr, which
+refused the clone, and that also aborted the other submodules. `scripts/run_all_reviewer.sh` now takes `simple-knn` from a
+GitHub mirror (github.com/camenduru/simple-knn @60f461f: the Inria history plus the FLT_MAX and `data_ptr` fixes), and
+`scripts/fix_instantsplat_rented.sh` repairs a machine where the first install already failed. Results will be added if
+the retry finishes. Until then, the baseline comparison relies on the published numbers in
+[../REVIEWER_EXPERIMENTS.md](../REVIEWER_EXPERIMENTS.md).
+
+## Reproduce
+
+```
+python scripts/plot_pose_cost.py docs/results/raw/llff_3v_RESULTS.md docs/results/raw/llff_6v_9v_RESULTS.md \
+    docs/results/raw/mipnerf360_12v_RESULTS.md docs/results/raw/mipnerf360_24v_RESULTS.md \
+    docs/results/raw/reviewer_da3_lambda_RESULTS.md --compare --out docs/results/figures/pose_cost_vggt_vs_da3.png
+python scripts/plot_results.py docs/results/raw/reviewer_da3_lambda_RESULTS.md --out /tmp/figs --prefix rev \
+    --label "LLFF, 3 views, VGGT poses"   # rev_lambda.png, rev_pose_error_da3.png
+```

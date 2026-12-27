@@ -8,7 +8,7 @@ Per-run T4 times are estimates: LLFF 3 views took about 10 minutes per run on Ka
 |---|---|---|---|---|---|
 | 1 | Leakage gap measured with one pose estimator only | Depth Anything 3 in place of VGGT, no prior, both matched-start cells, LLFF 3/9 and 360 12/24 views, seed 0 | 60 | about 16 | **done** 2026-12-27 (rented 4090s): [results](results/2026-12-27_reviewer_da3_lambda.md) |
 | 2 | Mono vs VGGT depth ranking could be a λ artefact | λ_depth 0.0125 and 0.2 (around the 0.05 default), mono and VGGT depth, VGGT poses, LLFF 3 views, 3 seeds, plus a 0.05 reproduction check | 112 | about 19 | **done** 2026-12-27: [results](results/2026-12-27_reviewer_da3_lambda.md) |
-| 3 | No published-baseline comparison | Cite COLMAP-protocol methods on the same split (no GPU); rerun one honest, pose-free method (InstantSplat) on our splits and score it with our evaluator | 22 (InstantSplat) | about 2 to 4 | citations below; citations below; InstantSplat **done** on 21 of 22 scenes: [results](results/2026-12-27_reviewer_da3_lambda.md) |
+| 3 | No published-baseline comparison | Cite COLMAP-protocol methods on the same split (no GPU); rerun one honest, pose-free method (InstantSplat) on our splits and score it with our evaluator | 22 (InstantSplat) | about 2 to 4 | citations below; InstantSplat **done** (22 scenes): [results](results/2026-12-27_reviewer_da3_lambda.md) |
 | 4 | Render quality only, no geometry (DTU) | Not run. Stated as a limitation for the workshop version | 0 | 0 | limitation |
 
 ## 1. Second honest pose estimator: Depth Anything 3

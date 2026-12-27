@@ -1,13 +1,13 @@
 # Results
 
-67 runs.
+68 runs.
 
 ## Main table
 
 | Dataset | Views | Poses | Depth prior | PSNR ↑ | SSIM ↑ | LPIPS ↓ | Scenes | Seeds |
 |---|---|---|---|---|---|---|---|---|
 | llff | 3 | da3 | none | 16.58 ± 0.00 | 0.522 ± 0.000 | 0.355 ± 0.000 | 8 | 1 |
-| llff | 3 | instantsplat | none | 18.09 ± 0.00 | 0.620 ± 0.000 | 0.324 ± 0.000 | 7 | 1 |
+| llff | 3 | instantsplat | none | 18.30 ± 0.00 | 0.622 ± 0.000 | 0.321 ± 0.000 | 8 | 1 |
 | llff | 3 | vggt | mono | 17.91 ± 0.00 | 0.598 ± 0.000 | 0.303 ± 0.000 | 8 | 1 |
 | llff | 3 | vggt | vggt | 17.73 ± 0.00 | 0.603 ± 0.000 | 0.297 ± 0.000 | 8 | 1 |
 | llff | 9 | da3 | none | 20.96 ± 0.00 | 0.677 ± 0.000 | 0.261 ± 0.000 | 8 | 1 |
@@ -83,6 +83,7 @@
 | llff | 3 | DA3 | orchids | 0.69 | 0.020 |
 | llff | 3 | DA3 | room | 0.04 | 0.005 |
 | llff | 3 | DA3 | trex | 0.19 | 0.029 |
+| llff | 3 | InstantSplat | fern | 0.17 | 0.020 |
 | llff | 3 | InstantSplat | flower | 0.27 | 0.103 |
 | llff | 3 | InstantSplat | fortress | 0.30 | 0.007 |
 | llff | 3 | InstantSplat | horns | 0.21 | 0.005 |

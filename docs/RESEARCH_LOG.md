@@ -92,7 +92,7 @@ One entry per working session: what was run, the exact command, the result, and 
 - Reruns of earlier cells agree within 0.13 dB.
 - `scripts/plot_pose_cost.py` draws the cost of honest poses across datasets and view counts.
 
-## Next
+## Next (as of 2026-12-24; the last two items were done on 2026-12-27)
 
 - Check why confidence weighting hurts (weight maps vs where the prior helps; `threshold` mode).
 - Training-pose refinement at Mip-NeRF 360 24 views (the largest gap, 1.82 dB), if it fits Kaggle's free GPU.
@@ -104,3 +104,11 @@ One entry per working session: what was run, the exact command, the result, and 
 - 600-step test-pose refinement adds at most 0.01 dB over 200 steps.
 - Bug: the focal-length re-score was a no-op on the GPU (gsplat 1.5.3 gives no gradient for K, while the CPU reference rasteriser does, so the CPU tests passed). Fixed by tuning the focal through the view matrix, diag(f, f, 1, 1) @ w2c, which renders the same image. A test now simulates a rasteriser without a K gradient. Corrected re-score (seed 0, 300 steps): focal tuning closes only about 0.1 dB of the gap (1.78 → 1.67 fixed, 0.52 → 0.40 refined), and the tuned focal moves by only 0.2% to 0.3% on average. Test-camera misregistration is ruled out as the main cause.
 - Setup crash first: parallel downloads raced on `os.makedirs` (Python 3.10 `ZipFile.extract`); fixed in PR 20.
+
+## 2026-12-27: Reviewer checks done (290 runs, rented 8× RTX 4090)
+
+- **Second honest pose estimator, Depth Anything 3** (DA3-GIANT-1.1, seed 0): with the same DA3 start point cloud, DA3 poses cost +0.04 / +0.97 / +0.83 / +1.87 dB against COLMAP poses at LLFF 3 / 9 and Mip-NeRF 360 12 / 24 views (VGGT: −0.37 / +0.93 / +0.88 / +1.82). DA3 is more accurate than VGGT on Mip-NeRF 360, but the refined gap is the same. Before test-pose refinement DA3 costs less than VGGT.
+- **λ_depth ablation** (LLFF 3v, VGGT poses, 0.0125 to 3.2, 3 seeds): both priors peak at 0.8 (mono 18.18, VGGT depth 18.11 dB), about 0.3 dB above the 0.05 default used in every other table. Tied on PSNR at their best weights, while VGGT depth is better on SSIM and LPIPS at every λ ≥ 0.05. The 0.05 rerun matches the old numbers within 0.06 dB.
+- **InstantSplat** on our splits, scored by our evaluator (seed 0, 1,000 iterations): LLFF 3v 18.30 dB (8 scenes), Mip-NeRF 360 17.46 at 12 views and 18.42 at 24 views. The 24-view number is confounded by its short training.
+- Difficulties: the Inria GitLab refused the `simple-knn` clone (switched to a GitHub mirror); the failed clone left a submodule empty while git thought it was checked out (deinit, then `--force`); open3d needed system libraries; two copies of the λ follow-up overlapped for a few minutes (every kept run trained from step 0); one InstantSplat scoring run hit a one-off gsplat "invalid device function" error, and a rerun of that scene was fine.
+- Details: [results/2026-12-27_reviewer_da3_lambda.md](results/2026-12-27_reviewer_da3_lambda.md).

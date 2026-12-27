@@ -1,0 +1,37 @@
+\section{Discussion and limitations}
+\label{sec:discussion}
+
+\paragraph{Recommendations for reporting.}
+Our results suggest four practices for few-view evaluation:
+\begin{enumerate*}[label=(\arabic*)]
+  \item state where the poses come from and whether they used test images;
+  \item report results at more than one view count, since conclusions at three views do not transfer;
+  \item when comparing pose sources, match the initial point cloud, or report its effect separately;
+  \item apply test-pose refinement to every method or to none, and report scores both before and after it.
+\end{enumerate*}
+Our code computes all of these by default.
+
+\paragraph{COLMAP is the reference.}
+Both the pose errors and the test cameras come from full-view COLMAP, which is itself not exact at the $0.1°$ level.
+The cost we report is therefore the cost \emph{under the standard evaluation geometry}.
+The focal-length check bounds the part of it caused by the test camera at about $0.1$\dB for Mip-NeRF 360 at 24 views, but it was run on one seed and one setting, and it tunes only the focal length and pose, not distortion or principal point.
+
+\paragraph{One honest pose source.}
+All honest-pose results use VGGT-1B. A second model (\eg MASt3R~\cite{leroy2024mast3r} or Depth Anything 3~\cite{lin2026depthanything3}) would show whether the trends are specific to VGGT. \TODO{decide whether to add a second pose model before submission (would need GPU time)}
+
+\paragraph{Scope.}
+We study per-scene 3DGS with simple depth losses, at 10k iterations, on two datasets.
+We do not compare against published few-view methods such as FSGS~\cite{zhu2024fsgs} or InstantSplat~\cite{fan2024instantsplat} under our protocol, and we do not evaluate geometry against ground-truth depth. \TODO{decide whether baselines / DTU are needed for the target venue}
+Training-pose refinement was run at 3 LLFF views and at 12 and 24 Mip-NeRF 360 views, not at 6 and 9 LLFF views.
+Why confidence weighting hurts, and why VGGT poses give better SSIM and LPIPS than COLMAP poses at 3 LLFF views even with matched initialisation, remain open.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+Measured honestly, the price of not knowing the test views' poses in few-view Gaussian splatting is small at three forward-facing views and grows to almost 2\dB at 24 views of a 360° scene, even though the estimated poses do not get worse.
+Test-pose refinement, initialisation and the number of views each change this number by more than most published improvements, and only one of them is usually reported.
+Refining the training poses recovers about two thirds of the cost, and the rest is not explained by misregistered test cameras.
+Depth priors still help, a monocular prior most, but by less as views are added.
+We hope the protocol and released results make few-view comparisons easier to trust.
+
+\paragraph{Acknowledgements.} \TODO{optional}

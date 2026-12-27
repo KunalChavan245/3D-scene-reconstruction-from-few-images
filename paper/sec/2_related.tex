@@ -1,0 +1,24 @@
+\section{Related work}
+\label{sec:related}
+
+\paragraph{Few-view radiance fields.}
+Early few-view NeRFs regularise geometry and appearance from unseen viewpoints~\cite{niemeyer2022regnerf}, restrict the frequency content of the input encoding~\cite{yang2023freenerf}, or supervise depth with sparse SfM points~\cite{deng2022dsnerf}.
+3DGS~\cite{kerbl20233dgs} overfits badly with few views, and its few-view variants add monocular depth with scale-invariant losses: FSGS~\cite{zhu2024fsgs} and SparseGS~\cite{xiong2023sparsegs} use a Pearson correlation between rendered and predicted depth, and DNGaussian~\cite{li2024dngaussian} normalises depth globally and locally.
+All of these report results with poses from COLMAP on the full image set; DNGaussian, for example, uses the poses shipped with LLFF.
+Our depth-prior study uses the same kind of losses, but measures them under both protocols and at several view counts.
+
+\paragraph{Pose-free and joint pose optimisation.}
+BARF~\cite{lin2021barf} refines poses jointly with a NeRF from a coarse start, and CF-3DGS~\cite{fu2024cf3dgs} grows a 3DGS scene frame by frame from video without COLMAP.
+InstantSplat~\cite{fan2024instantsplat} initialises 3DGS from a DUSt3R/MASt3R point cloud of the sparse inputs and optimises poses jointly with the Gaussians.
+These methods score novel views after optimising each test camera against its test image with the scene frozen, which removes the frame mismatch between estimated and reference cameras.
+We adopt the same test-time refinement for \emph{every} pose source, and report scores before and after it, because the refinement interacts strongly with the pose source (\cref{sec:results}).
+
+\paragraph{Feed-forward geometry and splatting.}
+DUSt3R~\cite{wang2024dust3r} and MASt3R~\cite{leroy2024mast3r} regress pointmaps from image pairs; VGGT~\cite{wang2025vggt} predicts cameras, depth maps with confidence, and point maps from any number of views in one forward pass, and Depth Anything 3~\cite{lin2026depthanything3} recovers depth and pose from any views.
+AnySplat~\cite{jiang2025anysplat} predicts Gaussians and cameras directly from unposed images.
+We use VGGT as the honest pose, depth and initialisation source because it provides all three from the training images, together with a confidence map.
+
+\paragraph{Evaluation practice.}
+The standard few-view splits (every eighth image held out, training views spread evenly over the rest) come from RegNeRF~\cite{niemeyer2022regnerf} and are used by FSGS and DNGaussian.
+To our knowledge no prior work has measured how the leaked full-view poses, the initial point cloud and test-time refinement each affect few-view 3DGS results, or how this changes with the number of views.
+\TODO{search once more for 2026 papers on pose leakage / honest evaluation in sparse-view NVS before submission}

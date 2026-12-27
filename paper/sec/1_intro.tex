@@ -1,0 +1,33 @@
+\section{Introduction}
+\label{sec:intro}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/pose_cost.pdf}
+  \caption{\textbf{The cost of honest poses grows with the number of views, and the protocol hides most of it.}
+  PSNR with COLMAP poses (estimated from all images) minus PSNR with VGGT poses (estimated from the training images only), both starting from the same VGGT point cloud, no depth prior, mean over scenes and three seeds.
+  Orange: test cameras scored at their aligned poses. Blue: after the standard per-image test-pose refinement. Green: training poses also refined during optimisation, for both pose sources (run at 3, 12 and 24 views; the 24-view point comes from a separate session whose fixed-pose gap is $1.78$ rather than $1.82$\dB).}
+  \label{fig:pose_cost}
+\end{figure}
+
+Reconstructing a scene from a handful of photographs is one of the most practical settings for neural rendering, and a large body of work adds priors and regularisers to NeRF~\cite{mildenhall2020nerf} and 3D Gaussian Splatting (3DGS)~\cite{kerbl20233dgs} to make it work with three to a few dozen images~\cite{niemeyer2022regnerf,yang2023freenerf,deng2022dsnerf,zhu2024fsgs,li2024dngaussian,xiong2023sparsegs}.
+Almost all of these methods are evaluated in the same way: the scene is cut into a few training views and a set of test views, and every camera, training and test, takes its pose from COLMAP~\cite{schoenberger2016sfm} run on \emph{all} images of the scene.
+In a real few-view capture those poses do not exist.
+They are computed with the help of the very images the method is not supposed to see, so multi-view information from the test views leaks into the training cameras.
+
+This was hard to avoid while structure-from-motion was the only reliable way to pose a few photos.
+It is no longer the case: feed-forward geometry models such as DUSt3R~\cite{wang2024dust3r}, MASt3R~\cite{leroy2024mast3r} and VGGT~\cite{wang2025vggt} predict cameras, depth and a dense point cloud from a few images in one pass.
+Pose-free methods built on them~\cite{fan2024instantsplat,jiang2025anysplat} are evaluated with poses from the training images and recover the test cameras by photometric refinement at test time~\cite{fan2024instantsplat,fu2024cf3dgs}.
+The two evaluation styles are therefore not comparable, and the community has little quantitative evidence on what the honest setting costs, or on how the choices around it change the answer.
+
+This paper measures it.
+We train per-scene 3DGS under the standard (``leaky'') protocol and under an honest protocol in which poses, intrinsics and the initial points come from VGGT run on the training images only, and we separate three factors that are entangled in existing comparisons: the \emph{pose source}, the \emph{initial point cloud}, and \emph{test-pose refinement}.
+We cover forward-facing scenes (LLFF~\cite{mildenhall2019llff}, 3/6/9 views) and 360° scenes (Mip-NeRF 360~\cite{barron2022mipnerf360}, 12/24 views), three seeds per setting, and three depth priors on top (monocular Depth Anything V2~\cite{yang2024depthanythingv2}, VGGT multi-view depth, and VGGT depth weighted by VGGT's confidence).
+Our findings are:
+\begin{itemize}
+  \item \textbf{The cost of honest poses grows with the number of views} (\cref{fig:pose_cost}). With matched initialisation it is $-0.37$, $0.63$ and $0.93$\dB at 3, 6 and 9 LLFF views and $0.88$ and $1.82$\dB at 12 and 24 Mip-NeRF 360 views. VGGT's pose error does not grow with views; the same error costs more as the reconstruction becomes sharper. Results at three views, where most few-view papers report, do not predict the trend.
+  \item \textbf{Unstated protocol choices change the size and the sign of the result.} Without test-pose refinement the cost is $2.6$ to $3.7$ times larger at 6 to 24 views, and at 3 views it changes sign. With COLMAP's sparse SfM points as initialisation, honest poses appear $1.29$\dB \emph{better} at 3 LLFF views, because of VGGT's denser initialisation rather than its poses.
+  \item \textbf{Refining the training poses recovers about two thirds of the cost} ($0.87\to0.29$\dB at 12 views, $1.78\to0.53$\dB at 24), while the refined cameras move barely closer to COLMAP's. Test-camera misregistration, checked by also tuning the test focal length, explains only about $0.1$\dB.
+  \item \textbf{Depth priors help a little, and less with more views.} A monocular prior with a Pearson loss is the best prior on PSNR in all five settings; VGGT's own confidence map never improves VGGT depth supervision.
+\end{itemize}
+We do not propose a new method. The contribution is the controlled measurement, an evaluation protocol that reports the factors above separately, and the released code, splits and per-run results.

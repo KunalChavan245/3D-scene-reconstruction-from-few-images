@@ -19,6 +19,12 @@ the 0.05 used everywhere else), seeds 0, 1, 2. First, a reproduction check: the 
 two cells at the default 0.05, seed 0, so the new weights are compared on the same
 hardware and the same priors as the old numbers. With ``--extra``, also 0.8.
 
+``--part instantsplat``: the published honest-pose baseline. InstantSplat (MASt3R
+geometry from the training views only, joint pose and Gaussian training) on our
+splits, scored by our evaluator (scripts/run_instantsplat.py). Needs
+``--instantsplat-dir``. Stages: Mip-NeRF 360 12 views, LLFF 3 views, then 360 at 24
+views last, because MASt3R's all-pairs alignment (552 pairs) may not fit a T4.
+
 Each part makes its splits and priors (kept if they exist), then runs its stages on
 every visible GPU at once (one ``run_sweep.py`` shard per GPU), so on T4 x2 two runs
 go in parallel. No new run starts after ``--hours``; rerun the same command in a new
@@ -60,6 +66,10 @@ def stages(part: str, extra: bool) -> list[dict]:
                 out.append(dict(dataset="llff", views=[3], seeds=seeds, cells=LAMBDA_CELLS,
                                 flags=["--lambda-depth", str(lam)]))
         return out
+    if part == "instantsplat":
+        return [dict(dataset="mipnerf360", views=[12], kind="instantsplat"),
+                dict(dataset="llff", views=[3], kind="instantsplat"),
+                dict(dataset="mipnerf360", views=[24], kind="instantsplat")]
     raise SystemExit(f"unknown part {part!r}")
 
 
@@ -68,7 +78,10 @@ def prep_commands(part: str, data_root: str, work_root: str) -> list[list[str]]:
     py = [sys.executable]
     common = ["--data-root", data_root, "--work-root", work_root]
     cmds = []
-    if part == "da3":
+    if part == "instantsplat":
+        for ds, views in (("mipnerf360", ["12", "24"]), ("llff", ["3"])):
+            cmds.append(py + [str(HERE / "make_splits.py"), *common, "--dataset", ds, "--views", *views])
+    elif part == "da3":
         for ds, views in (("mipnerf360", ["12", "24"]), ("llff", ["3", "6", "9"])):
             cmds.append(py + [str(HERE / "make_splits.py"), *common, "--dataset", ds, "--views", *views])
             cmds.append(py + [str(HERE / "estimate_vggt.py"), *common, "--dataset", ds, "--views", *views,
@@ -81,7 +94,12 @@ def prep_commands(part: str, data_root: str, work_root: str) -> list[list[str]]:
 
 
 def sweep_command(stage: dict, data_root: str, work_root: str, shard: int, num_shards: int, hours_left: float,
-                  sweep_args: list[str]) -> list[str]:
+                  sweep_args: list[str], instantsplat_dir: str | None = None) -> list[str]:
+    if stage.get("kind") == "instantsplat":
+        return [sys.executable, str(HERE / "run_instantsplat.py"), "--data-root", data_root, "--work-root", work_root,
+                "--dataset", stage["dataset"], "--views", *map(str, stage["views"]),
+                "--instantsplat-dir", str(instantsplat_dir), "--shard", str(shard), "--num-shards", str(num_shards),
+                "--time-budget-hours", f"{max(hours_left, 1e-3):.3f}"]
     return [sys.executable, str(HERE / "run_sweep.py"), "--data-root", data_root, "--work-root", work_root,
             "--dataset", stage["dataset"], "--views", *map(str, stage["views"]),
             "--seeds", *map(str, stage["seeds"]), "--cells", *stage["cells"], *stage["flags"],
@@ -106,7 +124,8 @@ def run_logged(cmd: list[str], log, env=None) -> int:
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--part", required=True, choices=["da3", "lambda"])
+    p.add_argument("--part", required=True, choices=["da3", "lambda", "instantsplat"])
+    p.add_argument("--instantsplat-dir", default=None, help="InstantSplat checkout (part instantsplat)")
     p.add_argument("--data-root", default="data")
     p.add_argument("--work-root", required=True)
     p.add_argument("--hours", type=float, default=10.5, help="start no new run after this many hours in all")
@@ -119,6 +138,8 @@ def main():
                    help="after --, extra flags for run_sweep.py (e.g. -- --max-steps 20 --device cpu)")
     args = p.parse_args()
     sweep_args = [a for a in args.sweep_args if a != "--"]
+    if args.part == "instantsplat" and not args.instantsplat_dir:
+        raise SystemExit("--part instantsplat needs --instantsplat-dir")
     t0 = time.time()
     work = Path(args.work_root)
     work.mkdir(parents=True, exist_ok=True)
@@ -132,7 +153,7 @@ def main():
             print(" ".join(c))
         for k, st in enumerate(plan, 1):
             print(f"stage {k}:", " ".join(sweep_command(st, args.data_root, args.work_root, 0, n_gpu, args.hours,
-                                                        sweep_args)[2:]))
+                                                        sweep_args, args.instantsplat_dir)[2:]))
         return
 
     if not args.skip_prep:
@@ -163,7 +184,8 @@ def main():
                 if left <= 0:
                     log.write("time budget reached\n")
                     break
-                run_logged(sweep_command(st, args.data_root, args.work_root, i, n_gpu, left, sweep_args), log, env)
+                run_logged(sweep_command(st, args.data_root, args.work_root, i, n_gpu, left, sweep_args,
+                                         args.instantsplat_dir), log, env)
 
     print(f"{len(plan)} stages on {n_gpu} GPU(s); logs: {work}/sweep_{args.part}_<gpu>.log", flush=True)
     threads = [threading.Thread(target=worker, args=(i,)) for i in range(n_gpu)]
@@ -181,7 +203,8 @@ def main():
     for i in range(n_gpu):
         log = work / f"sweep_{args.part}_{i}.log"
         if log.exists():
-            summary += [ln for ln in log.read_text().splitlines() if ln.startswith("sweep:") or "Traceback" in ln]
+            summary += [ln for ln in log.read_text().splitlines()
+                        if ln.startswith(("sweep:", "instantsplat:", "failed:")) or "Traceback" in ln]
     print("\n".join(summary[-12:]))
     print(f"done after {(time.time() - t0) / 3600:.2f} h; tables in {work / f'RESULTS_{args.part}.md'}")
 

@@ -20,7 +20,7 @@ dependencies = [
 [project.optional-dependencies]
 eval = ["lpips"]
 priors = ["transformers", "huggingface_hub"]
-dev = ["pytest", "matplotlib"]
+dev = ["pytest", "matplotlib", "plyfile"]
 
 [tool.setuptools.packages.find]
 include = ["fewview3d*"]

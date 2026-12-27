@@ -105,8 +105,8 @@ def scene_means(rows: list[dict], metric: str = "psnr") -> dict:
             for k, v in group(rows, ("dataset", "n_views", "pose", "prior", "scene")).items()}
 
 
-HONEST_MODELS = ("vggt", "da3")  # multi-view models that can supply honest poses
-MODEL_LABELS = {"vggt": "VGGT", "da3": "DA3"}
+HONEST_MODELS = ("vggt", "da3", "instantsplat")  # honest pose sources (InstantSplat: a published baseline)
+MODEL_LABELS = {"vggt": "VGGT", "da3": "DA3", "instantsplat": "InstantSplat"}
 
 
 def _honest_models(rows) -> list[str]:

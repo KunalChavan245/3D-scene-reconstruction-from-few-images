@@ -8,7 +8,7 @@ Per-run T4 times are estimates: LLFF 3 views took about 10 minutes per run on Ka
 |---|---|---|---|---|---|
 | 1 | Leakage gap measured with one pose estimator only | Depth Anything 3 in place of VGGT, no prior, both matched-start cells, LLFF 3/9 and 360 12/24 views, seed 0 | 60 | about 16 | code ready (`--part da3`) |
 | 2 | Mono vs VGGT depth ranking could be a λ artefact | λ_depth 0.0125 and 0.2 (around the 0.05 default), mono and VGGT depth, VGGT poses, LLFF 3 views, 3 seeds, plus a 0.05 reproduction check | 112 | about 19 | code ready (`--part lambda`) |
-| 3 | No published-baseline comparison | Cite COLMAP-protocol methods on the same split (no GPU); rerun one honest, pose-free method (InstantSplat) on our splits and score it with our evaluator | 22 (InstantSplat) | about 2 to 4 | citations below; InstantSplat adapter not written yet |
+| 3 | No published-baseline comparison | Cite COLMAP-protocol methods on the same split (no GPU); rerun one honest, pose-free method (InstantSplat) on our splits and score it with our evaluator | 22 (InstantSplat) | about 2 to 4 | citations below; InstantSplat code ready (`--part instantsplat`) |
 | 4 | Render quality only, no geometry (DTU) | Not run. Stated as a limitation for the workshop version | 0 | 0 | limitation |
 
 ## 1. Second honest pose estimator: Depth Anything 3
@@ -65,6 +65,10 @@ Protocol differences to state in the paper: (a) they all use leaky full-view COL
 ### Rerun: one honest, pose-free method
 
 No published honest-pose number exists on our splits, so this one has to be run. **InstantSplat** (code Apache 2.0, uses MASt3R weights, CC BY-NC-SA) is the closest match: it starts from a multi-view model's points and poses using only the training views, jointly refines training poses and Gaussians, and evaluates with test-time pose optimisation, as we do. Its own evaluation uses Tanks and Temples and MVImgNet with a different view sampling, so its published numbers cannot be cited for our splits. Smallest set: LLFF 3v (8 scenes), Mip-NeRF 360 12v and 24v (7 + 7), seed 0 = 22 runs, each a minute or two on an A100, so roughly 2 to 4 T4 hours including MASt3R. The fair way to score it is to load its Gaussians and training cameras into our evaluator (`evaluate()` with the same Sim(3) test-camera mapping and 200-step test-pose refinement), so every number in the table is scored identically. Risk: MASt3R's pairwise alignment at 24 views may not fit a T4's 16 GB.
+
+**Implemented** (`fewview3d/instantsplat.py`, `scripts/run_instantsplat.py`, `--part instantsplat`): our exact training images are exported (`000_<name>.png`, so its sorted order is our split's order), InstantSplat's split function is replaced so every exported image is a training view, its geometry step and 1,000-iteration joint training run with the paper's flags (`--focal_avg --co_vis_dsp --conf_aware_ranking`, `--pp_optimizer --optim_pose`), and its `point_cloud.ply` and `pose_optimized.npy` are read back and scored by our `evaluate`. A CPU test with stand-ins for its two scripts checks the wiring, and a frame test checks that a perfect reconstruction in an arbitrary similarity frame scores the same as in the COLMAP frame. Rendering uses our gsplat rasteriser rather than InstantSplat's own (both are the classic 3DGS rasteriser with the 0.3-pixel blur).
+
+**Licences.** InstantSplat's code is Apache 2.0. It builds on Inria's `diff-gaussian-rasterization` (non-commercial research licence) and MASt3R's weights (CC BY-NC-SA 4.0). Running them for a research paper and reporting the numbers is within those terms. We do not redistribute their code or weights: the notebook clones and downloads them on Kaggle.
 
 AnySplat (MIT licence, feed-forward, Mip-NeRF 360 reported at 16 views on its own split: 21.85 dB) is a cheaper second option, inference only; same adapter.
 

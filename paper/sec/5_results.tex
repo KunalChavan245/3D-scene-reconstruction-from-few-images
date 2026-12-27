@@ -157,3 +157,25 @@ SSIM and LPIPS are closer: at 3 LLFF views under VGGT poses plain VGGT depth is 
 With sparse SfM initialisation the monocular gain at 3 LLFF views is larger ($+1.31$\dB), so part of what depth priors are credited with in the literature is supplied by a dense initialisation instead.
 
 \emph{Confidence weighting never helps.} Weighting VGGT depth by VGGT's own confidence is below uniform weighting in every setting and under both pose sources ($-0.28$ and $-0.34$\dB at 3 LLFF views), and turns slightly negative at 24 Mip-NeRF 360 views. A plausible explanation, which we have not tested, is that VGGT is least confident exactly where the scene is least constrained by the input views, which is where a prior is most useful.
+
+\subsection{Where priors help and where they hurt}
+\label{sec:scenes}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/scene_map.pdf}
+  \caption{\textbf{Per-scene help/hurt map.} $\Delta$PSNR (dB) of each depth prior over the same setting without a prior, per scene and view count, mean of three seeds. Blue: the prior helps; red: it hurts. Left: honest VGGT poses with the VGGT point cloud. Right: the usual COLMAP poses with sparse SfM initialisation (plain VGGT depth was not run there).}
+  \label{fig:scene_map}
+\end{figure*}
+
+\Cref{fig:scene_map} breaks the prior gains down per scene, which is where the aggregate ranking could hide damage.
+
+\emph{Under honest poses with the dense VGGT start, priors almost never hurt.} Only 8 of 114 scene-level gains are negative, and none is below $-0.10$\dB; the monocular prior is negative once in 38 cases ($-0.02$\dB, Mip-NeRF 360 room at 12 views).
+\emph{Under the usual COLMAP poses with sparse SfM points, the picture is more extreme in both directions.} The monocular prior gains up to $3.38$\dB (LLFF room at 6 views) and $3.01$\dB (horns), scenes where the sparse start leaves large floaters, while confidence-weighted VGGT depth hurts in 8 of 38 cases, down to $-0.47$\dB (trex at 9 views).
+Much of what a depth prior is credited with under the standard protocol is therefore repairing a poor initialisation; with a dense start the same priors give smaller but safer gains.
+
+\emph{The prior ranking is scene-dependent, and the dependence is stable across view counts.} Plain VGGT depth beats the monocular prior in 12 of the 38 scene-level comparisons under VGGT poses, and they cluster in a few scenes: LLFF leaves at all three view counts, LLFF flower at 3 and 6 views, and Mip-NeRF 360 garden, kitchen and room at both 12 and 24 views.
+Confidence weighting keeps most of VGGT depth's gain only on LLFF room ($+0.83$ \vs $+1.18$\dB at 3 views, $+0.79$ \vs $+1.16$ at 6).
+
+\emph{We cannot yet tie these patterns to scene types.} With 15 scenes, each carrying several overlapping tags (foliage, thin structures, reflective, textureless, indoor/outdoor), every tag covers between one and seven scenes, and the tags we assigned do not predict the pattern: the only textureless scene on each dataset is called ``room'', yet LLFF room has the largest monocular gains under VGGT poses ($+1.14$, $+1.19$\dB at 3 and 6 views) while Mip-NeRF 360 room has almost none ($-0.02$, $+0.08$\dB), and the seven foliage scenes span gains from $+0.04$ to $+1.06$\dB.
+A scene-type claim would need region-level labels and more scenes. \TODO{region-level labels or more scenes (e.g. DTU, Tanks and Temples) if scene types are to be claimed}

@@ -170,9 +170,72 @@ def renders_figure() -> None:
     plt.close(fig)
 
 
+RAW = ROOT / "docs" / "results" / "raw"
+SCENES = {
+    "llff": ["fern", "flower", "fortress", "horns", "leaves", "orchids", "room", "trex"],
+    "mipnerf360": ["bicycle", "bonsai", "counter", "garden", "kitchen", "room", "stump"],
+}
+
+
+def per_scene_gains() -> dict:
+    """{(dataset, views, poses, prior, scene): ΔPSNR} from the "Per-scene gain" tables in docs/results/raw."""
+    gains = {}
+    for name in ["llff_3v_RESULTS.md", "llff_6v_9v_RESULTS.md", "mipnerf360_12v_RESULTS.md",
+                 "mipnerf360_24v_RESULTS.md"]:
+        text = (RAW / name).read_text()
+        sec = text[text.index("## Per-scene gain"):]
+        end = sec.find("\n## ", 5)
+        sec = sec if end < 0 else sec[:end]
+        for line in sec.splitlines():
+            p = [x.strip() for x in line.strip("|").split("|")]
+            if len(p) == 6 and p[0] in SCENES:
+                gains[(p[0], int(p[1]), p[2], p[3], p[4])] = float(p[5])
+    return gains
+
+
+def scene_map_figure() -> None:
+    """Per-scene help/hurt map: ΔPSNR of each prior over no prior, per scene and view count."""
+    from matplotlib.colors import LinearSegmentedColormap, TwoSlopeNorm
+
+    gains = per_scene_gains()
+    cmap = LinearSegmentedColormap.from_list("div", ["#c43a3b", "#efefef", "#1f6fc8"])
+    norm = TwoSlopeNorm(vmin=-0.6, vcenter=0.0, vmax=1.2)
+    priors = [("mono", "mono"), ("vggt", "VGGT"), ("vggt_conf", "conf.")]
+    blocks = [("vggt", "VGGT poses + VGGT init"), ("colmap", "COLMAP poses + SfM init")]
+    fig, axes = plt.subplots(2, 2, figsize=(7.0, 3.5), gridspec_kw={
+        "height_ratios": [8, 7], "width_ratios": [9, 6], "hspace": 0.32, "wspace": 0.04})
+    for col, (poses, ptitle) in enumerate(blocks):
+        for row, (dset, views) in enumerate([("llff", [3, 6, 9]), ("mipnerf360", [12, 24])]):
+            ax = axes[row, col]
+            cols = [(pk, plab, v) for pk, plab in priors for v in views
+                    if (dset, v, poses, pk, SCENES[dset][0]) in gains]
+            M = np.array([[gains[(dset, v, poses, pk, s)] for (pk, _, v) in cols] for s in SCENES[dset]])
+            ax.imshow(M, cmap=cmap, norm=norm, aspect="auto")
+            for i in range(M.shape[0]):
+                for j in range(M.shape[1]):
+                    v = M[i, j]
+                    ax.text(j, i, f"{v:+.2f}", ha="center", va="center", fontsize=5,
+                            color="white" if v > 0.8 or v < -0.4 else INK)
+            ax.set_xticks(range(len(cols)), [f"{plab}\n{v}v" for pk, plab, v in cols], fontsize=5.5)
+            ax.set_yticks(range(len(SCENES[dset])), SCENES[dset] if col == 0 else [], fontsize=6)
+            ax.tick_params(length=0)
+            # thin surface gaps between prior groups
+            for k in range(1, len(priors)):
+                ax.axvline(k * len(views) - 0.5, color="white", lw=2)
+            for sp in ax.spines.values():
+                sp.set_visible(False)
+            if row == 0:
+                ax.set_title(ptitle, fontsize=7)
+            if col == 0:
+                ax.set_ylabel("LLFF" if dset == "llff" else "Mip-NeRF 360", fontsize=7)
+    fig.savefig(OUT / "scene_map.pdf", bbox_inches="tight", pad_inches=0.02)
+    plt.close(fig)
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     pose_cost_figure()
     prior_gain_figure()
     renders_figure()
+    scene_map_figure()
     print("wrote", sorted(p.name for p in OUT.glob("*.pdf")))

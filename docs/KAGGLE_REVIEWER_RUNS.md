@@ -1,5 +1,7 @@
 # Kaggle (free GPU): the runs reviewers asked for
 
+> **Not used.** The runs were done on a rented GPU instead ([RENTED_GPU_REVIEWER.md](RENTED_GPU_REVIEWER.md); results in [results/2026-12-27_reviewer_da3_lambda.md](results/2026-12-27_reviewer_da3_lambda.md)). Kept for anyone reproducing on Kaggle. If you install InstantSplat, take `simple-knn` from github.com/camenduru/simple-knn (the Inria GitLab refuses clones) as `scripts/run_all_reviewer.sh` does.
+
 Three parts, one Kaggle session each, same notebook. The plan behind them (why these runs and not more, and what is cited instead of rerun) is in [REVIEWER_EXPERIMENTS.md](REVIEWER_EXPERIMENTS.md).
 
 | Part | Question it answers | Runs | T4 time (guess) |

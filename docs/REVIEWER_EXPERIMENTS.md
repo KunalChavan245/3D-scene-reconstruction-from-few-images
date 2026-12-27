@@ -1,5 +1,7 @@
 # Experiments for reviewers: the smallest set that answers each gap
 
+> **Status (27 Dec 2026): done.** All three GPU parts ran on one rented 8× RTX 4090 machine instead of Kaggle (290 runs, [RENTED_GPU_REVIEWER.md](RENTED_GPU_REVIEWER.md)). Results: [results/2026-12-27_reviewer_da3_lambda.md](results/2026-12-27_reviewer_da3_lambda.md). The plan below is kept as written; the T4 estimates were not used.
+
 Written 2026-12-27 after an outside review of the draft. Compute is Kaggle's free T4s (about 30 GPU hours a week, 12 hours per session); no more rented GPUs. How to run them: [KAGGLE_REVIEWER_RUNS.md](KAGGLE_REVIEWER_RUNS.md).
 
 Per-run T4 times are estimates: LLFF 3 views took about 10 minutes per run on Kaggle (Milestone C, session 1); Mip-NeRF 360 has never run on a T4, so 15 to 20 minutes (12 views) and 20 to 30 minutes (24 views) are guesses scaled from the 4090 runs. With *T4 x2* two runs go in parallel, so session time is about half the GPU time.
@@ -32,7 +34,7 @@ Per-run T4 times are estimates: LLFF 3 views took about 10 minutes per run on Ka
 
 The claim survives if DA3 shows the same pattern: little or no cost at LLFF 3 views and a cost that grows with the number of views on Mip-NeRF 360. DA3's raw pose errors (rotation, centre) for every view count come for free and go next to VGGT's.
 
-**CPU check done here.** The DA3 adapter was run with the small Apache-2.0 checkpoint (`DA3-SMALL`) on real LLFF data on CPU: training-pose errors against full-view COLMAP were 0.78 deg (fern, 3 views), 0.42 (fern, 9), 0.53 (horns, 3), 0.45 (horns, 9), so the pose convention and the resolution mapping are right. The giant checkpoint has not run yet.
+**CPU check done here.** The DA3 adapter was run with the small Apache-2.0 checkpoint (`DA3-SMALL`) on real LLFF data on CPU: training-pose errors against full-view COLMAP were 0.78 deg (fern, 3 views), 0.42 (fern, 9), 0.53 (horns, 3), 0.45 (horns, 9), so the pose convention and the resolution mapping are right. The giant checkpoint then ran on the rented GPU (27 Dec, all 60 runs); results in [results/2026-12-27_reviewer_da3_lambda.md](results/2026-12-27_reviewer_da3_lambda.md).
 
 **Time.** 360 12v 14 runs x 15 to 20 min, 360 24v 14 x 20 to 30, LLFF 3v 16 x 10, LLFF 9v 16 x 12: about 16 GPU hours, one T4 x2 session.
 

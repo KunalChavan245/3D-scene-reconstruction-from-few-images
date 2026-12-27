@@ -291,3 +291,14 @@ def test_plot_pose_cost(tmp_path):
     assert list(g) == [("llff", 6)] and abs(g[("llff", 6)][0] - 0.63) < 1e-9 and abs(g[("llff", 6)][1] - 2.33) < 1e-9
     _run("plot_pose_cost.py", md, "--out", tmp_path / "c.png")
     assert (tmp_path / "c.png").stat().st_size > 10_000
+
+
+def test_reeval_summary_table_groups_seeds():
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from reeval_saved import summary_table
+    recs = [{"run": f"pose-vggt_prior-none_24v_seed{s}", "scene": sc, "recorded_psnr": 20.0 + s,
+             "recorded_psnr_before_refine": 17.0, "focal_rel_error": 0.01,
+             "variants": {"long": {"psnr": 20.5 + s}, "long+focal": {"psnr": 21.0 + s, "focal_scale": 1.01}}}
+            for s in (0, 1) for sc in ("a", "b")]
+    t = summary_table(recs)
+    assert "| pose-vggt_prior-none_24v | 4 | 17.00 | 20.50 | 21.00 | 21.50 | 1.0100 | 0.0100 |" in t

@@ -11,6 +11,12 @@ camera; it never changes the scene.
 With ``refine_focal`` the focal length (fx and fy together, principal point fixed) is
 tuned as well. That is a diagnostic: it separates errors the reconstruction makes from a
 focal-length mismatch between the estimated cameras and the test camera.
+
+The focal is not tuned through K: gsplat (1.5.3) returns no gradient for the intrinsics, so
+a focal parameter inside K never moves on the GPU. Scaling the camera's x and y axes instead
+(view matrix diag(f, f, 1, 1) @ w2c with K fixed) renders exactly the same image as K with
+fx, fy multiplied by f (same projected means, same projected covariances, same camera centre
+and depth), and the view matrix does get a gradient.
 """
 
 from __future__ import annotations
@@ -45,13 +51,21 @@ def refine_camera_pose(
     log_f = torch.zeros((), device=w2c_init.device, dtype=w2c_init.dtype, requires_grad=refine_focal)
     opt = torch.optim.Adam([xi, log_f] if refine_focal else [xi], lr=lr)
     scale_fx_fy = torch.tensor([[1.0, 1.0, 0.0], [1.0, 1.0, 0.0], [0.0, 0.0, 0.0]], device=K.device, dtype=K.dtype)
+    axes_xy = torch.tensor([1.0, 1.0, 0.0, 0.0], device=w2c_init.device, dtype=w2c_init.dtype)
+    K_fixed = K.detach()
     sched = torch.optim.lr_scheduler.ExponentialLR(opt, gamma=0.01 ** (1.0 / max(steps, 1)))
     best_loss, best_pose, first_loss = float("inf"), w2c_init.detach().clone(), None
     best_K, best_scale = K.detach().clone(), 1.0
     for _ in range(steps + 1):
         pose = se3_exp(xi) @ w2c_init
-        Kc = K * (1.0 + (torch.exp(log_f) - 1.0) * scale_fx_fy) if refine_focal else K
-        rgb, _, _, _ = render(frozen, pose[None], Kc[None], W, H, sh_degree=sh_degree, backend=backend)
+        if refine_focal:  # focal through the view matrix, not K (see the module docstring)
+            f = torch.exp(log_f)
+            view = torch.diag(1.0 + (f - 1.0) * axes_xy) @ pose
+            Kc = K_fixed * (1.0 + (f.detach() - 1.0) * scale_fx_fy)  # equivalent intrinsics, for the caller
+        else:
+            view, Kc = pose, K
+        rgb, _, _, _ = render(frozen, view[None], (K_fixed if refine_focal else K)[None], W, H,
+                              sh_degree=sh_degree, backend=backend)
         loss = photometric_loss(rgb, target[None], lambda_dssim)
         value = loss.item()
         if first_loss is None:

@@ -122,7 +122,7 @@ Terms used in the tables:
 
 1. **The cost of honest poses grows with the number of views.** With both pose sources starting from the same VGGT point cloud and no depth prior, VGGT poses cost −0.37 dB on LLFF at 3 views (a small gain), then +0.63 at 6 views and +0.93 at 9 views; on Mip-NeRF 360 +0.88 at 12 views and +1.82 at 24 views. VGGT's pose error stays about the same as views are added (0.20° to 0.25° on LLFF, 0.65° to 0.77° on Mip-NeRF 360); the sharper reconstruction makes the same error cost more. The early finding that honest poses are free on forward-facing scenes holds only at 3 views.
 2. **Evaluation choices hide most of that cost.** Test-pose refinement removes 60% or more of it in every setting (Mip-NeRF 360 24 views: 4.72 dB before, 1.82 dB after). The initialisation can flip its sign: on LLFF at 3 views, honest poses look 1.29 dB *better* than COLMAP poses, mostly because of the denser VGGT start.
-3. **Refining the training poses during optimisation removes most of the remaining cost on Mip-NeRF 360 at 12 views**: +0.67 dB for VGGT poses vs +0.09 for COLMAP poses, leaving a 0.29 dB gap (18.40 vs 18.11). At 24 views it does the same: +1.40 dB for VGGT poses vs +0.15 for COLMAP poses, shrinking the gap from 1.78 to 0.53 dB (22.25 vs 21.72). The refined cameras barely get closer to COLMAP's (0.77° → 0.69° at 12 views, 0.64° → 0.56° at 24); they get more consistent with the reconstruction. Longer test-pose refinement (600 instead of 200 steps) adds at most 0.01 dB, so the remaining gap is not under-refined test cameras.
+3. **Refining the training poses during optimisation removes most of the remaining cost on Mip-NeRF 360 at 12 views**: +0.67 dB for VGGT poses vs +0.09 for COLMAP poses, leaving a 0.29 dB gap (18.40 vs 18.11). At 24 views it does the same: +1.40 dB for VGGT poses vs +0.15 for COLMAP poses, shrinking the gap from 1.78 to 0.53 dB (22.25 vs 21.72). The refined cameras barely get closer to COLMAP's (0.77° → 0.69° at 12 views, 0.64° → 0.56° at 24); they get more consistent with the reconstruction. Longer test-pose refinement adds at most 0.01 dB, and also tuning each test camera's focal length closes only about 0.1 dB (gap 1.78 → 1.67 dB fixed, 0.52 → 0.40 dB refined, seed 0), so the remaining gap comes from the reconstruction, not from how the test camera is placed.
 4. **Depth priors: monocular ≥ VGGT depth > confidence-weighted VGGT depth**, in every dataset, view count and pose source on PSNR. Confidence weighting never beat uniform weights. Gains shrink with views: under VGGT poses mono gives +0.86 / +0.51 / +0.31 dB on LLFF at 3 / 6 / 9 views and +0.21 / +0.17 dB on Mip-NeRF 360 at 12 / 24 views.
 
 ### Cost of honest poses across view counts
@@ -270,7 +270,7 @@ One held-out test view, seed 0. Rows: COLMAP poses + SfM init, COLMAP poses + VG
 
 ### Render comparisons at more views
 
-Mip-NeRF 360 garden at 24 views: the VGGT-pose renders (bottom row) look as sharp as the COLMAP-pose ones but score about 2.2 dB lower (25.05 vs 27.24 dB), which suggests that much of the honest-pose cost is small misregistration against the ground-truth image rather than visible blur. LLFF horns at 9 views: mono depth removes COLMAP-init floaters (20.19 → 22.59 dB). All 23 scenes are on the [results page](docs/results/2026-12-24_poseopt_and_views.md#render-comparisons).
+Mip-NeRF 360 garden at 24 views: the VGGT-pose renders (bottom row) look as sharp as the COLMAP-pose ones but score about 2.2 dB lower (25.05 vs 27.24 dB), so the cost is spread as small errors rather than visible blur. It is not test-camera misregistration: tuning each test camera's pose and focal length closes only about 0.1 dB of the gap (27 Dec check). LLFF horns at 9 views: mono depth removes COLMAP-init floaters (20.19 → 22.59 dB). All 23 scenes are on the [results page](docs/results/2026-12-24_poseopt_and_views.md#render-comparisons).
 
 ![Mip-NeRF 360 garden, 24 views](docs/results/figures/mipnerf360_24v_garden_renders.jpg)
 
@@ -278,7 +278,7 @@ Mip-NeRF 360 garden at 24 views: the VGGT-pose renders (bottom row) look as shar
 
 ### Still to run
 
-A check of whether a focal-length mismatch with COLMAP's test cameras explains part of the remaining gap. The first attempt (27 Dec) was invalid: gsplat gives no gradient for the intrinsics, so the focal never moved. The code is fixed and a corrected re-score is pending.
+Nothing essential. The 27 Dec check found that test-camera misregistration (pose and focal) explains only about 0.1 dB of the honest-pose gap at Mip-NeRF 360 24 views, so the gap reflects the reconstruction itself.
 
 ### Sandbox check (not a result)
 

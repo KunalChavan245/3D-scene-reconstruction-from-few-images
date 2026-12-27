@@ -2,7 +2,7 @@
 
 Run 2026-12-27 on a rented 8x RTX 4090 machine (GPU.ai) with `scripts/run_all_reviewer.sh`. 172 of 172 runs finished with
 no errors: part `da3` 60 runs (seed 0), part `lambda` 112 runs. A follow-up on the same machine added λ = 0.8 and 3.2
-(96 runs, 268 in total), and the InstantSplat baseline then ran on 21 of its 22 scenes (289 results in
+(96 runs, 268 in total), and the InstantSplat baseline then ran on all 22 of its scenes (290 results in
 total; see section 3). The raw aggregate is
 [raw/reviewer_da3_lambda_RESULTS.md](raw/reviewer_da3_lambda_RESULTS.md) and the DA3 pose errors are in
 [raw/da3_pose_errors.txt](raw/da3_pose_errors.txt). Every number below comes from those two files or from the earlier
@@ -58,6 +58,8 @@ every other result) is a seed-0 rerun as a reproduction check.
 Seed std of the scene-mean PSNR is 0.01 to 0.04 dB in every row.
 
 - **Reproduction:** the λ = 0.05 rerun (17.91 / 17.73) matches the earlier 3-seed means (17.85 / 17.71) within 0.06 dB.
+- **All other tables (on this page, the earlier pages and the paper) use the default λ = 0.05, which is below the best value
+  tested.** Their prior results therefore understate what a tuned prior gives.
 - **Both priors peak at λ = 0.8** in PSNR (mono 18.18, VGGT depth 18.11) and drop a little at 3.2. The default 0.05 is
   about 0.3 to 0.4 dB below the peak for both, so every earlier prior result is a conservative estimate of what a tuned
   prior gives.
@@ -82,20 +84,18 @@ views only, and InstantSplat then optimises the Gaussians and the training poses
 setting). We ran it on our own splits and scored it with our own evaluator: the test cameras are mapped into its frame by
 the same Sim(3) alignment, and the test poses get the same 200-step refinement. Seed 0.
 
-**LLFF fern is missing.** InstantSplat trained on fern without problems, but our scoring step crashed with a gsplat
-"CUDA error: invalid device function" on one GPU. The smoke test on fern passed on another GPU. A rerun of that one scene
-was requested. Until it arrives, the LLFF comparison uses the other 7 scenes, and every row in that table is averaged over
-the same 7.
+LLFF fern was scored in a separate rerun on the same split: in the main run, InstantSplat trained fine but our scoring
+step crashed on one GPU with a gsplat "CUDA error: invalid device function". The rerun gave 19.78 dB.
 
-**LLFF, 3 views (7 scenes: flower, fortress, horns, leaves, orchids, room, trex; all seed 0):**
+**LLFF, 3 views (all 8 scenes, all seed 0):**
 
 | Method | PSNR | SSIM | LPIPS |
 |---|---|---|---|
-| InstantSplat | **18.09** | 0.620 | 0.324 |
-| Ours: DA3 poses + init, no prior | 16.27 | 0.512 | 0.361 |
-| Ours: VGGT poses + init, mono prior, λ 0.05 | 17.71 | 0.598 | 0.302 |
-| Ours: VGGT poses + init, mono prior, λ 0.8 | 17.90 | 0.593 | 0.310 |
-| Ours: VGGT poses + init, VGGT depth prior, λ 0.8 | 17.91 | **0.626** | **0.285** |
+| InstantSplat | **18.30** | 0.622 | 0.321 |
+| Ours: DA3 poses + init, no prior | 16.58 | 0.522 | 0.355 |
+| Ours: VGGT poses + init, mono prior, λ 0.05 (the default) | 17.91 | 0.598 | 0.303 |
+| Ours: VGGT poses + init, mono prior, λ 0.8 | 18.12 | 0.594 | 0.310 |
+| Ours: VGGT poses + init, VGGT depth prior, λ 0.8 | 18.06 | **0.623** | **0.287** |
 
 **Mip-NeRF 360 (all 7 scenes):**
 
@@ -112,19 +112,21 @@ The ours rows on Mip-NeRF 360 come from the earlier result pages (3 seeds; the s
 
 What this shows:
 
-- **LLFF 3 views:** InstantSplat is the best method by PSNR, 0.2 dB above our best tuned-prior setting (18.09 vs 17.91) on
-  the same 7 scenes. Our VGGT-depth setting matches its SSIM and has better LPIPS. Most of its lead comes from two scenes,
-  fortress and horns, where it is 0.6 and 1.6 dB above our best seed-0 run at any λ.
+- **LLFF 3 views:** InstantSplat is the best method by PSNR. It is 0.18 dB above our best tuned-prior setting (18.30 vs
+  18.12) and 0.39 dB above our default λ 0.05 setting. Our VGGT-depth setting matches its SSIM and has better LPIPS. The
+  scenes split both ways: InstantSplat is 0.6 and 1.6 dB above our best seed-0 run at any λ on fortress and horns, and 1.6
+  and 0.7 dB below it on flower and leaves.
 - **Mip-NeRF 360, 12 views:** InstantSplat is level with our plain honest-pose runs (17.46 vs 17.42) and below our
   training-pose-refined runs (18.11). Note that InstantSplat refines training poses too.
-- **Mip-NeRF 360, 24 views:** InstantSplat falls well behind: 18.42 dB, against 19.87 to 21.72 for our honest-pose settings,
-  and it is below our DA3 run on 6 of 7 scenes (stump is the exception). It gains only about 1 dB going from 12 to 24 views, while our settings gain 2.7 to
-  3.6 dB. We did not tune it, so one likely cause is that 1,000 iterations are too few for 24 views. Treat this row as
-  "InstantSplat at its published few-view setting", not as its best possible result.
-- **Does this change the paper's claim? No.** InstantSplat is also an honest-pose method, and it also stays far below
-  the leaky COLMAP setting on Mip-NeRF 360 (−0.6 dB at 12 views, −4.1 dB at 24 views). So an independent, published honest
-  pipeline shows the same pose cost growing with the number of views. On LLFF 3 views, where we found no honest-pose cost,
-  it beats the leaky COLMAP run (15.89 dB, 8 scenes, 3 seeds) by a wide margin, as our own honest runs do.
+- **Mip-NeRF 360, 24 views:** InstantSplat falls well behind: 18.42 dB, against 19.87 to 21.72 for our honest-pose settings.
+  It is below our DA3 run on 6 of 7 scenes (stump is the exception). It gains only about 1 dB going from 12 to 24 views,
+  while our settings gain 2.7 to 3.6 dB. **This result is confounded by training length:** InstantSplat ran its published
+  few-view setting of 1,000 iterations at every view count, while our runs train for 10,000 steps. Treat the 24-view row as
+  "InstantSplat at its published setting", not as its best possible result, and not as evidence about pose cost.
+- **Does this change the paper's claim?** No, but it doesn't add much support either. At 12 views InstantSplat, another
+  honest-pose method, is 0.6 dB below the leaky COLMAP setting, similar to our own honest-pose runs. At 24 views the gap is
+  4.1 dB, but because of the iteration count we can't attribute that gap to poses. On LLFF 3 views, where we found no
+  honest-pose cost, it beats the leaky COLMAP run (15.89 dB, 8 scenes, 3 seeds) by a wide margin, as our own honest runs do.
 - Per-scene numbers are in the `results.json` files of the run (rev/outputs/*/*/pose-instantsplat_*), summarised in
   [raw/reviewer_da3_lambda_RESULTS.md](raw/reviewer_da3_lambda_RESULTS.md).
 

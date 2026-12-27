@@ -72,6 +72,7 @@ Running the refinement three times longer (600 steps) changes PSNR by at most $0
 Under COLMAP poses with their usual sparse SfM initialisation, VGGT poses look $1.29$\dB \emph{better} at 3 LLFF views ($15.89$ \vs $17.17$).
 The control attributes $0.91$\dB of this to VGGT's dense point cloud and only $0.37$\dB to the poses.
 VGGT's point cloud helps COLMAP poses at every setting except Mip-NeRF 360 at 24 views, where COLMAP's own SfM points are dense enough ($22.53$ \vs $22.15$).
+The matched control then understates the gap to the best leaky setup: honest poses ($20.33$) trail COLMAP poses with SfM points by $2.20$\dB, against the $1.82$\dB we report with the initialisation matched.
 Comparisons between a pose-free method and a COLMAP-based one therefore measure the initialisation as much as the poses unless the initialisation is matched.
 
 \subsection{Training-pose refinement recovers most of the cost}
@@ -234,7 +235,7 @@ Much of what a depth prior is credited with under the standard protocol is there
 Confidence weighting keeps most of VGGT depth's gain only on LLFF room ($+0.83$ \vs $+1.18$\dB at 3 views, $+0.79$ \vs $+1.16$ at 6).
 
 \emph{We cannot yet tie these patterns to scene types.} With 15 scenes, each carrying several overlapping tags (foliage, thin structures, reflective, textureless, indoor/outdoor), every tag covers between one and seven scenes, and the tags we assigned do not predict the pattern: the only textureless scene on each dataset is called ``room'', yet LLFF room has the largest monocular gains under VGGT poses ($+1.14$, $+1.19$\dB at 3 and 6 views) while Mip-NeRF 360 room has almost none ($-0.02$, $+0.08$\dB), and the seven foliage scenes span gains from $+0.04$ to $+1.06$\dB.
-A scene-type claim would need region-level labels and more scenes. \TODO{region-level labels or more scenes (e.g. DTU, Tanks and Temples) if scene types are to be claimed}
+A scene-type claim would need region-level labels and more scenes (\cref{sec:discussion}).
 
 \subsection{Comparison with published methods}
 \label{sec:baselines}

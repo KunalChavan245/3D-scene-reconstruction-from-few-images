@@ -223,5 +223,6 @@ All numbers below are copied from the aggregated result tables in the repository
 \end{table}
 
 \section{Reproducibility}
-Code, splits, run scripts and every aggregated table are at \url{https://github.com/KunalChavan245/3D-scene-reconstruction-from-few-images}. \TODO{for an anonymous submission, replace the link with an anonymised repository}
+% The review build (\usepackage[review]{cvpr}) prints \anonrepourl (set in main.tex) instead of the GitHub link.
+Code, splits, run scripts and every aggregated table are at \iftoggle{cvprfinal}{\url{https://github.com/KunalChavan245/3D-scene-reconstruction-from-few-images}}{\ifx\anonrepourl\empty\TODO{set \texttt{\textbackslash anonrepourl} in main.tex to an anonymised copy of the repository}\else\url{\anonrepourl}\fi}.
 Each run writes its configuration, per-image metrics before and after test-pose refinement, the test cameras and the VGGT pose error to a \texttt{results.json}.

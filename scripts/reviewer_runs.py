@@ -130,6 +130,8 @@ def main():
     p.add_argument("--work-root", required=True)
     p.add_argument("--hours", type=float, default=10.5, help="start no new run after this many hours in all")
     p.add_argument("--gpus", type=int, default=None, help="default: every visible GPU")
+    p.add_argument("--per-gpu", type=int, default=1,
+                   help="processes per GPU (2 on a 24 GB card; InstantSplat always uses 1)")
     p.add_argument("--extra", action="store_true", help="also the optional stage (da3: LLFF 3v seeds 1-2; lambda: 0.8)")
     p.add_argument("--skip-prep", action="store_true", help="splits and priors already exist")
     p.add_argument("--stages", type=int, nargs="*", default=None, help="only these stages (1-based, see --dry-run)")
@@ -143,16 +145,19 @@ def main():
     t0 = time.time()
     work = Path(args.work_root)
     work.mkdir(parents=True, exist_ok=True)
+    if args.part == "instantsplat":
+        args.per_gpu = 1  # MASt3R's alignment wants a whole GPU
     plan = stages(args.part, args.extra)
     if args.stages:
         plan = [plan[k - 1] for k in args.stages]
     n_gpu = args.gpus or gpu_count()
+    n_shards = n_gpu * args.per_gpu
 
     if args.dry_run:
         for c in ([] if args.skip_prep else prep_commands(args.part, args.data_root, args.work_root)):
             print(" ".join(c))
         for k, st in enumerate(plan, 1):
-            print(f"stage {k}:", " ".join(sweep_command(st, args.data_root, args.work_root, 0, n_gpu, args.hours,
+            print(f"stage {k}:", " ".join(sweep_command(st, args.data_root, args.work_root, 0, n_shards, args.hours,
                                                         sweep_args, args.instantsplat_dir)[2:]))
         return
 
@@ -177,18 +182,19 @@ def main():
     import os
 
     def worker(i: int):
-        env = {**os.environ, "CUDA_VISIBLE_DEVICES": str(i)} if n_gpu > 1 else None
+        env = {**os.environ, "CUDA_VISIBLE_DEVICES": str(i % n_gpu)} if n_gpu > 1 else None
         with open(work / f"sweep_{args.part}_{i}.log", "a") as log:
             for st in plan:
                 left = args.hours - (time.time() - t0) / 3600
                 if left <= 0:
                     log.write("time budget reached\n")
                     break
-                run_logged(sweep_command(st, args.data_root, args.work_root, i, n_gpu, left, sweep_args,
+                run_logged(sweep_command(st, args.data_root, args.work_root, i, n_shards, left, sweep_args,
                                          args.instantsplat_dir), log, env)
 
-    print(f"{len(plan)} stages on {n_gpu} GPU(s); logs: {work}/sweep_{args.part}_<gpu>.log", flush=True)
-    threads = [threading.Thread(target=worker, args=(i,)) for i in range(n_gpu)]
+    print(f"{len(plan)} stages on {n_gpu} GPU(s), {n_shards} processes; logs: {work}/sweep_{args.part}_<n>.log",
+          flush=True)
+    threads = [threading.Thread(target=worker, args=(i,)) for i in range(n_shards)]
     for t in threads:
         t.start()
     for t in threads:
@@ -200,7 +206,7 @@ def main():
     if (out / "RESULTS.md").exists():
         (work / f"RESULTS_{args.part}.md").write_text((out / "RESULTS.md").read_text())
     summary = []
-    for i in range(n_gpu):
+    for i in range(n_shards):
         log = work / f"sweep_{args.part}_{i}.log"
         if log.exists():
             summary += [ln for ln in log.read_text().splitlines()

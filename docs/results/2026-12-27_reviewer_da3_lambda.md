@@ -1,7 +1,8 @@
 # Reviewer runs: a second honest pose estimator (Depth Anything 3) and the depth-prior weight λ
 
 Run 2026-12-27 on a rented 8x RTX 4090 machine (GPU.ai) with `scripts/run_all_reviewer.sh`. 172 of 172 runs finished with
-no errors: part `da3` 60 runs (seed 0), part `lambda` 112 runs. The raw aggregate is
+no errors: part `da3` 60 runs (seed 0), part `lambda` 112 runs. A follow-up on the same machine added λ = 0.8 and 3.2
+(96 runs, 268 in total). The raw aggregate is
 [raw/reviewer_da3_lambda_RESULTS.md](raw/reviewer_da3_lambda_RESULTS.md) and the DA3 pose errors are in
 [raw/da3_pose_errors.txt](raw/da3_pose_errors.txt). Every number below comes from those two files or from the earlier
 VGGT result pages.
@@ -42,8 +43,8 @@ What this shows:
 
 ## 2. Depth-prior weight λ_depth
 
-LLFF, 3 views, VGGT poses and VGGT init. λ = 0.0125 and 0.2 with 3 seeds; λ = 0.05 (the default used in every other
-result) is a seed-0 rerun as a reproduction check.
+LLFF, 3 views, VGGT poses and VGGT init. λ = 0.0125, 0.2, 0.8 and 3.2 with 3 seeds each; λ = 0.05 (the default used in
+every other result) is a seed-0 rerun as a reproduction check.
 
 ![λ ablation](figures/lambda_llff_3v.png)
 
@@ -52,17 +53,28 @@ result) is a seed-0 rerun as a reproduction check.
 | 0.0125 | 17.64 / 0.591 / 0.307 | 17.44 / 0.590 / 0.307 | +0.20 | 21 of 24 |
 | 0.05 (seed 0) | 17.91 / 0.598 / 0.303 | 17.73 / 0.603 / 0.297 | +0.18 | 8 of 8 |
 | 0.2 | 18.02 / 0.597 / 0.304 | 17.97 / 0.617 / 0.289 | +0.04 | 12 of 24 |
+| 0.8 | **18.18** / 0.594 / 0.309 | 18.11 / **0.625** / **0.287** | +0.07 | 10 of 24 |
+| 3.2 | 18.04 / 0.576 / 0.324 | 18.04 / 0.620 / 0.295 | 0.00 | 9 of 24 |
+
+Seed std of the scene-mean PSNR is 0.01 to 0.04 dB in every row.
 
 - **Reproduction:** the λ = 0.05 rerun (17.91 / 17.73) matches the earlier 3-seed means (17.85 / 17.71) within 0.06 dB.
-- **Both priors improve as λ grows**, and neither has levelled off at 0.2. The default 0.05 is not the best value for
-  either prior.
-- **The mono-over-VGGT lead in PSNR shrinks with λ:** 0.20 dB at 0.0125, 0.18 at 0.05, 0.04 at 0.2, where the two tie
-  (each wins 12 of 24 scene-seeds). VGGT depth already has better SSIM and LPIPS from λ = 0.05 on, and the margin widens at
-  0.2 (SSIM 0.617 vs 0.597, LPIPS 0.289 vs 0.304).
-- So the earlier claim "the monocular prior is best" holds only at small λ and only for PSNR. At λ = 0.2 the multi-view
-  prior is as good in PSNR and better in SSIM and LPIPS.
-- Not measured here: ΔPSNR against no prior (the `vggt:none` cell was not rerun; the earlier 3-seed value is 17.17 dB),
-  and whether either prior keeps improving above λ = 0.2. λ = 0.8 and 3.2 were offered as a follow-up.
+- **Both priors peak at λ = 0.8** in PSNR (mono 18.18, VGGT depth 18.11) and drop a little at 3.2. The default 0.05 is
+  about 0.3 to 0.4 dB below the peak for both, so every earlier prior result is a conservative estimate of what a tuned
+  prior gives.
+- **At their best weights the two priors are tied in PSNR** (0.07 dB apart at 0.8, which is about two seed stds, and mono
+  wins only 10 of 24 scene-seeds there). Mono's clear lead exists only at small λ (0.20 dB, 21 of 24 wins at 0.0125).
+- **VGGT depth is better on SSIM and LPIPS at every λ ≥ 0.05**, and the gap grows with λ. Mono depth's SSIM falls from
+  0.598 to 0.576 between 0.05 and 3.2, while VGGT depth stays at 0.62. A strong monocular prior seems to blur structure that the
+  multi-view prior keeps.
+- So the earlier claim "the monocular prior is best" does not hold once λ is tuned. The fair statement is that the two
+  priors are tied in PSNR at their best weights, and the multi-view prior is better in SSIM and LPIPS.
+- Not measured here: ΔPSNR against no prior (the `vggt:none` cell was not rerun; the earlier 3-seed value is 17.17 dB, so a
+  tuned prior adds about 1 dB at LLFF 3 views), and the λ sweep at other datasets or view counts.
+- Run provenance for λ 0.8 and 3.2: for a few minutes two copies of the launch script ran at once, then one was stopped,
+  and the missing runs were launched again. All 96 `results.json` files record `resumed_from_step: 0`, so each kept
+  result comes from one uninterrupted 10k-step run. Training times range from 55 to 510 s (median 165 s), and the slow ones
+  are from the period when the GPUs were shared.
 
 ## 3. InstantSplat
 

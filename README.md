@@ -2,7 +2,7 @@
 
 **An honest-protocol study of few-view 3D Gaussian Splatting: when the camera poses come only from the few input photos (3 to 9 on LLFF, 12 or 24 on Mip-NeRF 360), which depth prior actually helps, a monocular one or a multi-view one, and on which kinds of scene does each one hurt?**
 
-> **Status (27 Dec 2026).** Code tested on CPU. The main experiment grid is done on real data: LLFF at 3/6/9 views and Mip-NeRF 360 at 12/24 views, each with both pose sources and all depth priors, plus training-pose refinement at LLFF 3v and Mip-NeRF 360 12v/24v (about 1,800 GPU runs in total). Honest poses cost nothing on LLFF at 3 views but 0.6 to 1.8 dB from 6 views up, and the usual evaluation choices hide most of that. Nothing here claims to beat another method. **The key tables, charts and renders are in [Results](#5-results) below.**
+> **Status (27 Dec 2026).** Code tested on CPU. The main experiment grid is done on real data: LLFF at 3/6/9 views and Mip-NeRF 360 at 12/24 views, each with both pose sources and all depth priors, plus training-pose refinement at LLFF 3v and Mip-NeRF 360 12v/24v, and the reviewer checks (a second pose estimator, a λ ablation and an InstantSplat baseline). In total 2,011 training runs of our pipeline (1,743 for the main results, 268 for the reviewer checks) plus 22 InstantSplat baseline runs, all on GPU; the 72 Milestone B runs on Kaggle are not counted because their outputs were lost and the cells were rerun. Honest poses cost nothing on LLFF at 3 views but 0.6 to 1.9 dB from 6 views up (with VGGT or Depth Anything 3 poses), and the usual evaluation choices hide most of that. Nothing here claims to beat another method. **The key tables, charts and renders are in [Results](#5-results) below.**
 
 ---
 
@@ -18,7 +18,7 @@ To train 3DGS you need the camera pose of every photo. Almost every few-view pap
 
 But the 3 poses that remain were computed using all the other photos. Geometry from the held-out views has leaked into the training setup: into the poses, and usually into the initial point cloud too. Somebody who really has only 3 photos cannot do this. We call this the **leaky protocol**.
 
-The **honest protocol** in this repository estimates poses, intrinsics and the initial points from the training views alone, using a multi-view foundation model (VGGT). The first thing we measure is how much of the published quality survives that change.
+The **honest protocol** in this repository estimates poses, intrinsics and the initial points from the training views alone, using a multi-view foundation model (VGGT). The first thing we measure is how much of the published quality survives that change. **Answer:** at 3 LLFF views honest poses cost nothing, but from 6 views up they cost 0.6 to 1.9 dB, with two different pose estimators (VGGT and Depth Anything 3), and the usual evaluation choices hide most of that ([Results](#5-results)).
 
 ### Question 2: which prior helps, and where does it hurt?
 
@@ -31,7 +31,7 @@ There are now two families of depth prior:
 | Consistent across views | no | yes, by construction |
 | Typical loss | Pearson correlation (scale and shift invariant) | direct L1, weighted by confidence |
 
-A prior is not free. On a scene that the views already cover well, forcing the geometry toward an imperfect depth map can make the renders *worse*. We break results down by scene type (foliage, textureless, reflective, thin structures, indoor/outdoor, forward-facing vs 360°) to find where each prior helps and where it does damage.
+A prior is not free. On a scene that the views already cover well, forcing the geometry toward an imperfect depth map can make the renders *worse*. We broke the results down per scene to find where each prior helps and where it does damage. **Answer:** under honest poses with the dense VGGT start, priors almost never hurt (8 of 114 scene-level gains are negative, none below −0.10 dB); under COLMAP poses with sparse SfM points they swing both ways. Monocular and multi-view depth tie on PSNR once the prior weight λ is tuned, and the multi-view prior is better on SSIM and LPIPS. With 15 scenes, claims about scene *types* (foliage, indoor, 360° and so on) are not supported.
 
 ## 2. What the project does
 
@@ -74,7 +74,7 @@ Comparing the two rows gives the **pose-leakage gap**. Comparing the columns wit
 
 ## 3. How this differs from existing work
 
-This table describes what each line of work does. It makes no claim about who scores higher: that comparison needs the GPU runs.
+This table describes what each line of work does. For measured comparisons see [Results](#5-results): InstantSplat was rerun on our splits, and DNGaussian, FSGS and CoR-GS are cited on the same split in [REVIEWER_EXPERIMENTS.md](docs/REVIEWER_EXPERIMENTS.md#3-published-baselines).
 
 | Work | Poses for training | Prior | What this project adds |
 |---|---|---|---|
@@ -84,12 +84,13 @@ This table describes what each line of work does. It makes no claim about who sc
 | Confidence- or uncertainty-weighted depth supervision (2024 to 2026) | mostly full-view COLMAP | monocular or stereo, weighted | We use the weighting as a component and measure it directly (`vggt` vs `vggt_conf`, and `--conf-mode none/threshold/soft`), not as the headline. |
 | AnySplat and other feed-forward splatting (2025) | none needed | learned end to end | A reference point: when is per-scene optimisation still worth its minutes? |
 
-**Intended contribution, to be confirmed by results:**
+**Contributions (backed by the results in [section 5](#5-results)):**
 
-1. A measurement of how much few-view 3DGS quality depends on leaked full-view poses.
-2. A controlled comparison of monocular and multi-view depth priors under identical poses, splits and optimiser.
-3. A per-scene-type account of where each prior hurts.
-4. A small, reproducible codebase with leak guards, so the protocol cannot be broken by accident.
+1. A measurement of how much few-view 3DGS quality depends on leaked full-view poses: nothing at 3 LLFF views, 0.6 to 1.9 dB from 6 views up, confirmed with two pose estimators.
+2. Evidence that evaluation choices (test-pose refinement, initialisation) hide most of that cost or even flip its sign, and that refining the training poses removes most of what remains.
+3. A controlled comparison of monocular and multi-view depth priors under identical poses, splits and optimiser, including a sweep of the prior weight.
+4. A per-scene account of where each prior helps or hurts (per scene, not per scene type: 15 scenes are too few for type-level claims).
+5. A small, reproducible codebase with leak guards, so the protocol cannot be broken by accident.
 
 ## 4. Datasets
 
@@ -97,7 +98,7 @@ This table describes what each line of work does. It makes no claim about who sc
 |---|---|---|---|
 | **LLFF** (Mildenhall et al., 2019) | fern, flower, fortress, horns, leaves, orchids, room, trex | Real forward-facing captures, 20 to 62 photos each | 3, 6 and 9 training views, 1/8 resolution (about 504 × 378) |
 | **Mip-NeRF 360** (Barron et al., 2022) | bicycle, bonsai, counter, garden, kitchen, room, stump | Real unbounded 360° captures, 125 to 311 photos each | 12 and 24 training views, 1/8 resolution |
-| **DTU** (planned) | object scans | Has ground-truth geometry | To separate render quality from geometric accuracy |
+| **DTU** (not used) | object scans | Has ground-truth geometry | Would separate render quality from geometric accuracy; left out and stated as a limitation |
 | Synthetic (in this repo) | one generated scene | Exact poses and depth | Tests only, never reported |
 
 Both real datasets ship with COLMAP reconstructions, which serve as the leaky poses and as ground truth for measuring how accurate the honest poses are. Scene-type tags are in `fewview3d/registry.py`; they are a first pass and will be refined once renders exist.
@@ -349,7 +350,7 @@ Every option of `ExperimentConfig` (`fewview3d/experiment.py`) is a command-line
 | Both protocols end to end, leak guards, test-pose refinement, densification | Tests on the synthetic scene with gsplat's real densification strategy |
 | Command-line scripts and aggregation | Run as subprocesses on a COLMAP export of the synthetic scene; used for every real sweep |
 | Test-camera focal tuning | A test simulates a rasteriser without a gradient for K (gsplat 1.5.3 gives none); on the GPU a known 2% focal error was recovered before the re-score |
-| gsplat CUDA rasteriser path | Run on GPU since 22 Dec 2026 (Kaggle T4, then RTX 4090), about 1,800 runs. Full-view LLFF fern scores 25.74 dB PSNR, in line with published numbers, and plain 3DGS at 3 LLFF views scores 15.53 dB, matching the 15.52 dB DNGaussian reports. Found and worked around a gsplat 1.5.3 bug that never resets opacity ([research log](docs/RESEARCH_LOG.md)). |
+| gsplat CUDA rasteriser path | Run on GPU since 22 Dec 2026 (Kaggle T4, then RTX 4090), 2,011 training runs counted in the results plus earlier Kaggle runs. Full-view LLFF fern scores 25.74 dB PSNR, in line with published numbers, and plain 3DGS at 3 LLFF views scores 15.53 dB, matching the 15.52 dB DNGaussian reports. Found and worked around a gsplat 1.5.3 bug that never resets opacity ([research log](docs/RESEARCH_LOG.md)). |
 | VGGT, Depth Anything V2 and Depth Anything 3 inference | Run on GPU for every scene and view count used in the results (Depth Anything 3 for the reviewer check). VGGT's training poses are checked against full-view COLMAP for every scene (0.04° to 1.44° rotation error, see [How accurate are the honest poses?](#how-accurate-are-the-honest-poses)). |
 | InstantSplat adapter | Run on GPU on all 22 reviewer scenes; ply/pose read-back and scoring tested on CPU with a stand-in |
 
@@ -375,20 +376,20 @@ docs/                 RUNNING_ON_GPU.md, RESEARCH_LOG.md, REVIEWER_EXPERIMENTS.m
 
 ## 9. Roadmap
 
-- [x] First GPU run: full-view 3DGS on LLFF `fern`, compare with published numbers to validate the gsplat path
-- [x] Vanilla 3DGS at 3/6/9 views on LLFF, 3 seeds (reproduce the few-view failure)
-- [x] The 2 × 4 grid on LLFF (3/6/9 views), then Mip-NeRF 360 (12/24 views), with initialisation controls
-- [x] Training-pose refinement at LLFF 3v and Mip-NeRF 360 12v
-- [x] Training-pose refinement at Mip-NeRF 360 24v
-- [x] Per-scene help/hurt map of the depth priors (in the paper draft, `paper/`)
-- [x] Paper draft v1: CVPR 2027 template, LaTeX in [`paper/`](paper/)
-- [x] λ ablation (LLFF 3 views, all scenes, 3 seeds); confidence weighting measured in every grid (`vggt` vs `vggt_conf`)
-- [x] Published baselines: InstantSplat rerun on our splits; DNGaussian, FSGS and CoR-GS cited on the same split
-- [x] Depth Anything 3 as a second honest pose estimator
-- [ ] DTU for geometric accuracy (stated limitation)
-- [ ] AnySplat baseline; Depth Anything 3 as a depth prior
-- [ ] Region-level scene-type labels and depth-error maps (15 scenes are too few for scene-type claims)
-- [ ] Submit: CVPR 2027 workshop and arXiv first, then ICCV 2027
+### Done
+
+- First GPU run: full-view 3DGS on LLFF `fern`, checked against published numbers to validate the gsplat path
+- Vanilla 3DGS at 3/6/9 views on LLFF, 3 seeds (the few-view failure reproduced)
+- The pose × prior grid on LLFF (3/6/9 views) and Mip-NeRF 360 (12/24 views), with initialisation controls
+- Training-pose refinement at LLFF 3v and Mip-NeRF 360 12v and 24v, plus the test-camera misregistration check
+- Per-scene help/hurt map of the depth priors
+- Reviewer checks: Depth Anything 3 as a second honest pose estimator, λ ablation (LLFF 3 views, 3 seeds), InstantSplat rerun on our splits; DNGaussian, FSGS and CoR-GS cited on the same split
+- Paper draft: CVPR 2027 template, LaTeX in [`paper/`](paper/)
+
+### Remaining
+
+- Submit: CVPR 2027 workshop and arXiv first, then ICCV 2027
+- Stated as limitations, not planned for the workshop version: DTU geometric accuracy, an AnySplat baseline, Depth Anything 3 as a depth prior, the λ sweep beyond LLFF 3 views, region-level scene-type labels (15 scenes are too few for scene-type claims)
 
 ## 10. References
 

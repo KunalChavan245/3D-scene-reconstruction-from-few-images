@@ -212,7 +212,7 @@ The two priors use different losses (a bounded Pearson loss for monocular dispar
 Both priors peak at $\lambda=0.8$ in PSNR, about $0.3$\dB above the default, so every other prior result in this paper is a conservative estimate of what a tuned prior gives (here about $+1$\dB over no prior).
 At their best weights the two priors are tied in PSNR ($18.18$ \vs $18.11$, about two seed standard deviations apart, with the monocular prior ahead on only 10 of 24 scene-seed pairs); the monocular prior's clear lead exists only at small $\lambda$ ($0.20$\dB and 21 of 24 wins at $0.0125$).
 VGGT depth is better in SSIM and LPIPS at every $\lambda\ge0.05$, and the gap widens with $\lambda$: the monocular prior's SSIM falls from $0.598$ to $0.576$ between $0.05$ and $3.2$ while VGGT depth stays near $0.62$, which suggests that a strong monocular prior blurs structure the multi-view prior preserves.
-The fair statement is therefore that at their best weights the two priors are tied in PSNR and the multi-view prior is better perceptually. We swept $\lambda$ only at 3 LLFF views; the gains and rankings at other settings in \cref{tab:priors} use $\lambda=0.05$.
+The fair statement is therefore that, at 3 LLFF views with VGGT poses, the two priors are tied in PSNR at their best weights and the multi-view prior is better perceptually. We swept $\lambda$ only at 3 LLFF views; the gains and rankings at other settings in \cref{tab:priors} use $\lambda=0.05$.
 
 \subsection{Where priors help and where they hurt}
 \label{sec:scenes}

@@ -278,10 +278,17 @@ def test_reeval_saved_run_reproduces_and_tunes_focal(world, tmp_path):
     assert (out / "reeval.json").exists()
 
 
-def test_focal_refinement_recovers_a_wrong_focal(world):
+@pytest.mark.parametrize("k_has_grad", [True, False])
+def test_focal_refinement_recovers_a_wrong_focal(world, monkeypatch, k_has_grad):
+    """k_has_grad=False mimics gsplat 1.5.3, whose backward returns no gradient for K: the
+    first GPU re-score found focal scale exactly 1.0 everywhere because of that."""
+    import fewview3d.pose_refine as pr
     from fewview3d.experiment import _to_views, train_gaussians
     from fewview3d.pose_refine import refine_camera_pose
     from fewview3d.render import render
+
+    if not k_has_grad:
+        monkeypatch.setattr(pr, "render", lambda p, v, K, *a, **kw: render(p, v, K.detach(), *a, **kw))
 
     scene, depth, split = world
     tr = split["train"]
@@ -299,3 +306,25 @@ def test_focal_refinement_recovers_a_wrong_focal(world):
     _, info = refine_camera_pose(params, w2c, K_wrong, target, steps=150, lr=2e-3, refine_focal=True)
     assert abs(info["focal_scale"] * 1.04 - 1.0) < 0.015
     assert info["loss_after"] < info["loss_before"]
+
+
+def test_scaling_view_axes_equals_scaling_focal(world):
+    from fewview3d.experiment import _to_views, train_gaussians
+    from fewview3d.render import render
+
+    scene, depth, split = world
+    tr = split["train"]
+    train = _to_views(scene.images[tr], scene.K[tr], scene.w2c[tr], [scene.names[i] for i in tr], "cpu")
+    params, _, _ = train_gaussians(train, (scene.points, scene.points_rgb), ExperimentConfig(**FAST), log=None)
+    p = {k: v.detach() for k, v in params.items()}
+    i = split["test"][0]
+    K = torch.as_tensor(scene.K[i], dtype=torch.float32)
+    w2c = torch.as_tensor(scene.w2c[i], dtype=torch.float32)
+    H, W = scene.images.shape[1:3]
+    f = 1.07
+    K2 = K.clone()
+    K2[0, 0] *= f
+    K2[1, 1] *= f
+    a = render(p, w2c[None], K2[None], W, H, sh_degree=0)[0]
+    b = render(p, (torch.diag(torch.tensor([f, f, 1.0, 1.0])) @ w2c)[None], K[None], W, H, sh_degree=0)[0]
+    assert torch.allclose(a, b, atol=1e-4)

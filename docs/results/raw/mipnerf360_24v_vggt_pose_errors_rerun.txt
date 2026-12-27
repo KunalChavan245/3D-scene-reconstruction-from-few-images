@@ -1,0 +1,10 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+/root/mc/venv/lib/python3.10/site-packages/vggt/models/vggt.py:65: FutureWarning: `torch.cuda.amp.autocast(args...)` is deprecated. Please use `torch.amp.autocast('cuda', args...)` instead.
+  with torch.cuda.amp.autocast(enabled=False):
+/root/mc/run24/priors/mipnerf360/bicycle/vggt_24views.npz (computed): rot err 0.40 deg, relative centre err 0.011
+/root/mc/run24/priors/mipnerf360/bonsai/vggt_24views.npz (computed): rot err 0.78 deg, relative centre err 0.019
+/root/mc/run24/priors/mipnerf360/counter/vggt_24views.npz (computed): rot err 0.73 deg, relative centre err 0.010
+/root/mc/run24/priors/mipnerf360/garden/vggt_24views.npz (computed): rot err 0.31 deg, relative centre err 0.008
+/root/mc/run24/priors/mipnerf360/kitchen/vggt_24views.npz (computed): rot err 0.63 deg, relative centre err 0.012
+/root/mc/run24/priors/mipnerf360/room/vggt_24views.npz (computed): rot err 0.85 deg, relative centre err 0.016
+/root/mc/run24/priors/mipnerf360/stump/vggt_24views.npz (computed): rot err 0.82 deg, relative centre err 0.019

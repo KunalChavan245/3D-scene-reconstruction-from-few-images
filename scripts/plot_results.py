@@ -213,9 +213,10 @@ def plot_poseopt(tabs, title, path):
         ax.spines[sp].set_visible(False)
     ax.tick_params(colors=TEXT2, length=0)
     ax.set_xlabel("PSNR (dB), test poses refined, mean over scenes and seeds", color=TEXT2)
-    ax.set_title(title, color=TEXT, loc="left", fontsize=11)
-    ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.9 / (1.0 + 0.6 * len(keys)) - 0.15),
-              ncol=2, fontsize=9, labelcolor=TEXT)
+    ax.set_title(title, color=TEXT, loc="left", fontsize=11, pad=24)
+    # legend between the title and the plot, so it never runs into the axis label however few rows
+    ax.legend(frameon=False, loc="lower left", bbox_to_anchor=(0.0, 1.0), ncol=2, fontsize=9, labelcolor=TEXT,
+              borderaxespad=0.2)
     fig.tight_layout()
     fig.savefig(path, bbox_inches="tight")
     plt.close(fig)

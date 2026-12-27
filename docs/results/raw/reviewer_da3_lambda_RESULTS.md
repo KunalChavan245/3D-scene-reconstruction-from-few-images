@@ -1,17 +1,20 @@
 # Results
 
-46 runs.
+67 runs.
 
 ## Main table
 
 | Dataset | Views | Poses | Depth prior | PSNR ↑ | SSIM ↑ | LPIPS ↓ | Scenes | Seeds |
 |---|---|---|---|---|---|---|---|---|
 | llff | 3 | da3 | none | 16.58 ± 0.00 | 0.522 ± 0.000 | 0.355 ± 0.000 | 8 | 1 |
+| llff | 3 | instantsplat | none | 18.09 ± 0.00 | 0.620 ± 0.000 | 0.324 ± 0.000 | 7 | 1 |
 | llff | 3 | vggt | mono | 17.91 ± 0.00 | 0.598 ± 0.000 | 0.303 ± 0.000 | 8 | 1 |
 | llff | 3 | vggt | vggt | 17.73 ± 0.00 | 0.603 ± 0.000 | 0.297 ± 0.000 | 8 | 1 |
 | llff | 9 | da3 | none | 20.96 ± 0.00 | 0.677 ± 0.000 | 0.261 ± 0.000 | 8 | 1 |
 | mipnerf360 | 12 | da3 | none | 17.21 ± 0.00 | 0.410 ± 0.000 | 0.444 ± 0.000 | 7 | 1 |
+| mipnerf360 | 12 | instantsplat | none | 17.46 ± 0.00 | 0.414 ± 0.000 | 0.463 ± 0.000 | 7 | 1 |
 | mipnerf360 | 24 | da3 | none | 19.87 ± 0.00 | 0.527 ± 0.000 | 0.356 ± 0.000 | 7 | 1 |
+| mipnerf360 | 24 | instantsplat | none | 18.42 ± 0.00 | 0.460 ± 0.000 | 0.442 ± 0.000 | 7 | 1 |
 
 ## Pose leakage: full-view COLMAP poses vs honest poses (test poses refined in both)
 
@@ -80,6 +83,13 @@
 | llff | 3 | DA3 | orchids | 0.69 | 0.020 |
 | llff | 3 | DA3 | room | 0.04 | 0.005 |
 | llff | 3 | DA3 | trex | 0.19 | 0.029 |
+| llff | 3 | InstantSplat | flower | 0.27 | 0.103 |
+| llff | 3 | InstantSplat | fortress | 0.30 | 0.007 |
+| llff | 3 | InstantSplat | horns | 0.21 | 0.005 |
+| llff | 3 | InstantSplat | leaves | 0.26 | 0.074 |
+| llff | 3 | InstantSplat | orchids | 0.63 | 0.021 |
+| llff | 3 | InstantSplat | room | 0.16 | 0.011 |
+| llff | 3 | InstantSplat | trex | 0.32 | 0.017 |
 | llff | 3 | VGGT | fern | 0.09 | 0.026 |
 | llff | 3 | VGGT | flower | 0.17 | 0.072 |
 | llff | 3 | VGGT | fortress | 0.18 | 0.023 |
@@ -103,6 +113,13 @@
 | mipnerf360 | 12 | DA3 | kitchen | 0.32 | 0.003 |
 | mipnerf360 | 12 | DA3 | room | 0.41 | 0.007 |
 | mipnerf360 | 12 | DA3 | stump | 1.43 | 0.051 |
+| mipnerf360 | 12 | InstantSplat | bicycle | 1.83 | 0.043 |
+| mipnerf360 | 12 | InstantSplat | bonsai | 1.26 | 0.059 |
+| mipnerf360 | 12 | InstantSplat | counter | 0.95 | 0.010 |
+| mipnerf360 | 12 | InstantSplat | garden | 0.84 | 0.016 |
+| mipnerf360 | 12 | InstantSplat | kitchen | 0.54 | 0.006 |
+| mipnerf360 | 12 | InstantSplat | room | 0.58 | 0.014 |
+| mipnerf360 | 12 | InstantSplat | stump | 3.48 | 0.121 |
 | mipnerf360 | 24 | DA3 | bicycle | 0.42 | 0.007 |
 | mipnerf360 | 24 | DA3 | bonsai | 0.37 | 0.006 |
 | mipnerf360 | 24 | DA3 | counter | 0.29 | 0.003 |
@@ -110,3 +127,10 @@
 | mipnerf360 | 24 | DA3 | kitchen | 0.31 | 0.003 |
 | mipnerf360 | 24 | DA3 | room | 0.32 | 0.004 |
 | mipnerf360 | 24 | DA3 | stump | 0.99 | 0.011 |
+| mipnerf360 | 24 | InstantSplat | bicycle | 1.44 | 0.040 |
+| mipnerf360 | 24 | InstantSplat | bonsai | 1.41 | 0.083 |
+| mipnerf360 | 24 | InstantSplat | counter | 0.80 | 0.011 |
+| mipnerf360 | 24 | InstantSplat | garden | 0.50 | 0.010 |
+| mipnerf360 | 24 | InstantSplat | kitchen | 0.41 | 0.005 |
+| mipnerf360 | 24 | InstantSplat | room | 0.86 | 0.013 |
+| mipnerf360 | 24 | InstantSplat | stump | 1.36 | 0.030 |

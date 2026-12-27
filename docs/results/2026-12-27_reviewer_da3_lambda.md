@@ -2,12 +2,11 @@
 
 Run 2026-12-27 on a rented 8x RTX 4090 machine (GPU.ai) with `scripts/run_all_reviewer.sh`. 172 of 172 runs finished with
 no errors: part `da3` 60 runs (seed 0), part `lambda` 112 runs. A follow-up on the same machine added λ = 0.8 and 3.2
-(96 runs, 268 in total). The raw aggregate is
+(96 runs, 268 in total), and the InstantSplat baseline then ran on 21 of its 22 scenes (289 results in
+total; see section 3). The raw aggregate is
 [raw/reviewer_da3_lambda_RESULTS.md](raw/reviewer_da3_lambda_RESULTS.md) and the DA3 pose errors are in
 [raw/da3_pose_errors.txt](raw/da3_pose_errors.txt). Every number below comes from those two files or from the earlier
 VGGT result pages.
-
-The third part (InstantSplat as a rerun baseline) did not run, because its install failed. See "InstantSplat" at the end.
 
 ## 1. Is the honest-pose cost specific to VGGT? No.
 
@@ -76,14 +75,62 @@ Seed std of the scene-mean PSNR is 0.01 to 0.04 dB in every row.
   result comes from one uninterrupted 10k-step run. Training times range from 55 to 510 s (median 165 s), and the slow ones
   are from the period when the GPUs were shared.
 
-## 3. InstantSplat
+## 3. A published honest-pose baseline: InstantSplat
 
-The InstantSplat install failed on the rented machine. Its `simple-knn` submodule is hosted on gitlab.inria.fr, which
-refused the clone, and that also aborted the other submodules. `scripts/run_all_reviewer.sh` now takes `simple-knn` from a
-GitHub mirror (github.com/camenduru/simple-knn @60f461f: the Inria history plus the FLT_MAX and `data_ptr` fixes), and
-`scripts/fix_instantsplat_rented.sh` repairs a machine where the first install already failed. Results will be added if
-the retry finishes. Until then, the baseline comparison relies on the published numbers in
-[../REVIEWER_EXPERIMENTS.md](../REVIEWER_EXPERIMENTS.md).
+InstantSplat (NVlabs, pinned commit b951567) is pose-free. MASt3R estimates the cameras and point cloud from the training
+views only, and InstantSplat then optimises the Gaussians and the training poses together (1,000 iterations, the paper's
+setting). We ran it on our own splits and scored it with our own evaluator: the test cameras are mapped into its frame by
+the same Sim(3) alignment, and the test poses get the same 200-step refinement. Seed 0.
+
+**LLFF fern is missing.** InstantSplat trained on fern without problems, but our scoring step crashed with a gsplat
+"CUDA error: invalid device function" on one GPU. The smoke test on fern passed on another GPU. A rerun of that one scene
+was requested. Until it arrives, the LLFF comparison uses the other 7 scenes, and every row in that table is averaged over
+the same 7.
+
+**LLFF, 3 views (7 scenes: flower, fortress, horns, leaves, orchids, room, trex; all seed 0):**
+
+| Method | PSNR | SSIM | LPIPS |
+|---|---|---|---|
+| InstantSplat | **18.09** | 0.620 | 0.324 |
+| Ours: DA3 poses + init, no prior | 16.27 | 0.512 | 0.361 |
+| Ours: VGGT poses + init, mono prior, λ 0.05 | 17.71 | 0.598 | 0.302 |
+| Ours: VGGT poses + init, mono prior, λ 0.8 | 17.90 | 0.593 | 0.310 |
+| Ours: VGGT poses + init, VGGT depth prior, λ 0.8 | 17.91 | **0.626** | **0.285** |
+
+**Mip-NeRF 360 (all 7 scenes):**
+
+| Method | 12 views PSNR / SSIM / LPIPS | 24 views PSNR / SSIM / LPIPS |
+|---|---|---|
+| InstantSplat (seed 0) | 17.46 / 0.414 / 0.463 | 18.42 / 0.460 / 0.442 |
+| Ours: DA3 poses + init, no prior (seed 0) | 17.21 / 0.410 / 0.444 | 19.87 / 0.527 / 0.356 |
+| Ours: VGGT poses + init, no prior (3 seeds) | 17.42 / 0.428 / 0.424 | 20.33 / 0.567 / 0.324 |
+| Ours: VGGT poses + init, mono prior (3 seeds) | 17.66 / 0.436 / 0.417 | 20.50 / 0.572 / 0.321 |
+| Ours: VGGT, training poses refined, no prior (3 seeds) | 18.11 | 21.72 |
+| COLMAP poses (leaky), SfM init, no prior (3 seeds) | 18.07 / 0.510 / 0.399 | 22.53 / 0.718 / 0.253 |
+
+The ours rows on Mip-NeRF 360 come from the earlier result pages (3 seeds; the seed spread is about 0.05 dB).
+
+What this shows:
+
+- **LLFF 3 views:** InstantSplat is the best method by PSNR, 0.2 dB above our best tuned-prior setting (18.09 vs 17.91) on
+  the same 7 scenes. Our VGGT-depth setting matches its SSIM and has better LPIPS. Most of its lead comes from two scenes,
+  fortress and horns, where it is 0.6 and 1.6 dB above our best seed-0 run at any λ.
+- **Mip-NeRF 360, 12 views:** InstantSplat is level with our plain honest-pose runs (17.46 vs 17.42) and below our
+  training-pose-refined runs (18.11). Note that InstantSplat refines training poses too.
+- **Mip-NeRF 360, 24 views:** InstantSplat falls well behind: 18.42 dB, against 19.87 to 21.72 for our honest-pose settings,
+  and it is below our DA3 run on 6 of 7 scenes (stump is the exception). It gains only about 1 dB going from 12 to 24 views, while our settings gain 2.7 to
+  3.6 dB. We did not tune it, so one likely cause is that 1,000 iterations are too few for 24 views. Treat this row as
+  "InstantSplat at its published few-view setting", not as its best possible result.
+- **Does this change the paper's claim? No.** InstantSplat is also an honest-pose method, and it also stays far below
+  the leaky COLMAP setting on Mip-NeRF 360 (−0.6 dB at 12 views, −4.1 dB at 24 views). So an independent, published honest
+  pipeline shows the same pose cost growing with the number of views. On LLFF 3 views, where we found no honest-pose cost,
+  it beats the leaky COLMAP run (15.89 dB, 8 scenes, 3 seeds) by a wide margin, as our own honest runs do.
+- Per-scene numbers are in the `results.json` files of the run (rev/outputs/*/*/pose-instantsplat_*), summarised in
+  [raw/reviewer_da3_lambda_RESULTS.md](raw/reviewer_da3_lambda_RESULTS.md).
+
+Install notes for a rerun: `simple-knn` comes from the GitHub mirror (the Inria GitLab refuses clones), open3d needs
+`libusb-1.0-0 libgl1 libegl1 libgomp1 libx11-6 libglib2.0-0`, and after a failed first install the submodules must be
+fetched again with `--force` (see `scripts/fix_instantsplat_rented.sh`).
 
 ## Reproduce
 

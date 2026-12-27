@@ -110,7 +110,7 @@ All numbers below come from GPU runs on real data (gsplat, 10k steps, 3 seeds pe
 [Mip-NeRF 360, 12 views](docs/results/2026-12-24_mipnerf360_12views.md) ·
 [Training-pose refinement + LLFF 6/9 views + Mip-NeRF 360 24 views](docs/results/2026-12-24_poseopt_and_views.md) ·
 [Training-pose refinement at Mip-NeRF 360 24 views](docs/results/2026-12-27_mipnerf360_24v_poseopt.md) ·
-[Second pose estimator (Depth Anything 3) + depth-prior weight ablation](docs/results/2026-12-27_reviewer_da3_lambda.md).
+[Second pose estimator (Depth Anything 3), depth-prior weight ablation and InstantSplat baseline](docs/results/2026-12-27_reviewer_da3_lambda.md).
 
 Terms used in the tables:
 - **COLMAP poses**: the usual (leaky) protocol, camera poses from COLMAP run on *all* images of the scene, test images included.

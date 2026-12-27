@@ -30,6 +30,8 @@ say "IS 2/4 compile (about 5-10 min; full build log in $BASE/is_build.log)"
 echo "python $(python -V 2>&1) | torch $(python -c 'import torch; print(torch.__version__, torch.version.cuda)') | CUDA_HOME=${CUDA_HOME:-unset} | arch $TORCH_CUDA_ARCH_LIST"
 which nvcc && nvcc --version | tail -n 2 || echo "nvcc NOT FOUND"
 python -m pip install -q --upgrade pip setuptools wheel ninja
+# open3d needs these system libraries in a bare container
+apt-get update -qq && apt-get install -y -qq libusb-1.0-0 libgl1 libegl1 libgomp1 libx11-6 libglib2.0-0 > /dev/null || echo "apt install of open3d libraries failed"
 python -m pip install -q roma icecream open3d "pyglet<2" scikit-learn || echo "some python deps failed (open3d is only needed for its import below)"
 : > $BASE/is_build.log
 for P in submodules/simple-knn $D; do

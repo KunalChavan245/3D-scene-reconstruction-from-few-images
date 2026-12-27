@@ -9,3 +9,13 @@ venv/
 /outputs/
 *.zip
 .ipynb_checkpoints/
+# LaTeX build files
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.log
+paper/*.out
+paper/*.fdb_latexmk
+paper/*.fls
+paper/*.synctex.gz
+paper/*.brf

@@ -16,15 +16,13 @@ Both the pose errors and the test cameras come from full-view COLMAP, which is i
 The cost we report is therefore the cost \emph{under the standard evaluation geometry}.
 The focal-length check bounds the part of it caused by the test camera at about $0.1$\dB for Mip-NeRF 360 at 24 views, but it was run on one seed and one setting, and it tunes only the focal length and pose, not distortion or principal point.
 
-\paragraph{Open gaps (planned experiments).}
-Four limitations need new runs and are being prepared; we list them so that the claims above are read with them in mind.
+\paragraph{Remaining limitations.}
 \begin{enumerate*}[label=(\roman*)]
-  \item \emph{One honest pose source.} All honest-pose results use VGGT-1B; a second estimator (\eg MASt3R-SfM~\cite{leroy2024mast3r} or Depth Anything 3~\cite{lin2026depthanything3}) is needed to show that the cost of honest poses is not specific to VGGT.
-  \item \emph{No published baselines on our splits.} We do not yet run FSGS~\cite{zhu2024fsgs}, InstantSplat~\cite{fan2024instantsplat} or AnySplat~\cite{jiang2025anysplat} under both protocols; our only anchor to published numbers is the plain-3DGS baseline (\cref{sec:setup}).
   \item \emph{Rendering metrics only.} We do not evaluate geometry against ground-truth depth (\eg on DTU), so we cannot say whether the priors that render best also give the most accurate geometry.
-  \item \emph{One depth-loss weight.} All priors use $\lambda=0.05$; without a sweep over $\lambda$ the ranking of the monocular prior over VGGT depth could partly reflect tuning.
+  \item \emph{Two honest pose sources, one seed for the second.} VGGT and Depth Anything 3 agree; the Depth Anything 3 runs use one seed and no depth prior.
+  \item \emph{Baselines.} InstantSplat is the only other method run on our splits, at its published 1{,}000-iteration setting; published methods such as FSGS, DNGaussian and CoR-GS are compared only through their reported COLMAP-protocol numbers (\cref{sec:baselines}).
+  \item \emph{One $\lambda$ sweep.} The depth-loss weight was tuned only at 3 LLFF views; elsewhere priors use $\lambda=0.05$, below the best value we found.
 \end{enumerate*}
-\TODO{fill in or remove each item once the planned runs are done}
 
 \paragraph{Scope.}
 We study per-scene 3DGS with simple depth losses, at 10k iterations, on two datasets.
@@ -37,7 +35,8 @@ Why confidence weighting hurts, and why VGGT poses give better SSIM and LPIPS th
 Measured honestly, the price of not knowing the test views' poses in few-view Gaussian splatting is small at three forward-facing views and grows to almost 2\dB at 24 views of a 360° scene, even though the estimated poses do not get worse.
 Test-pose refinement, initialisation and the number of views each change this number by more than most published improvements, and only one of them is usually reported.
 Refining the training poses recovers about two thirds of the cost, and the rest is not explained by misregistered test cameras.
-Depth priors still help, a monocular prior most, but by less as views are added.
+A second honest pose estimator, Depth Anything 3, shows the same costs.
+Depth priors still help, but by less as views are added; once their weight is tuned (at 3 LLFF views with VGGT poses, the only setting swept), monocular and multi-view depth are tied in PSNR and multi-view depth is better perceptually.
 We hope the protocol and released results make few-view comparisons easier to trust.
 
-\paragraph{Acknowledgements.} \TODO{optional}
+% \paragraph{Acknowledgements.} (optional; add here)

@@ -72,7 +72,7 @@ Running the refinement three times longer (600 steps) changes PSNR by at most $0
 Under COLMAP poses with their usual sparse SfM initialisation, VGGT poses look $1.29$\dB \emph{better} at 3 LLFF views ($15.89$ \vs $17.17$).
 The control attributes $0.91$\dB of this to VGGT's dense point cloud and only $0.37$\dB to the poses.
 VGGT's point cloud helps COLMAP poses at every setting except Mip-NeRF 360 at 24 views, where COLMAP's own SfM points are dense enough ($22.53$ \vs $22.15$).
-The matched control then understates the gap to the best leaky setup: honest poses ($20.33$) trail COLMAP poses with SfM points by $2.20$\dB, against the $1.82$\dB we report with the initialisation matched.
+There the matched control understates the gap to the best leaky setup: honest poses ($20.33$) trail COLMAP poses with SfM points by $2.20$\dB, not $1.82$\dB.
 Comparisons between a pose-free method and a COLMAP-based one therefore measure the initialisation as much as the poses unless the initialisation is matched.
 
 \subsection{Training-pose refinement recovers most of the cost}
@@ -134,7 +134,7 @@ We re-scored all 28 seed-0 runs at 24 views with the focal length tuned together
 Focal tuning closes only about $0.1$\dB of the gap in both settings ($1.78\to1.67$, $0.52\to0.40$), and the tuned focal moves by only $0.2\%$ to $0.3\%$ on average (per image $-4.1\%$ to $+4.9\%$), far less than VGGT's focal error; the reconstruction appears to be built consistently with VGGT's focal.
 The largest gains are in room and kitchen ($+0.15$ to $+0.41$\dB), all others are below $0.15$\dB, and the per-scene focal change does not follow VGGT's per-scene focal error (bonsai: $6.2\%$ error, $0.4$--$0.5\%$ change).
 We conclude that most of the measured cost is reconstruction quality, not evaluation geometry.
-(A first version of this check was invalid: gsplat 1.5.3 returns no gradient for the intrinsics, so the focal never moved; we tune the focal through the view matrix instead and verified that a known $2\%$ focal error is recovered.)
+(gsplat 1.5.3 gives no gradient for the intrinsics, so we tune the focal through the view matrix; a known $2\%$ focal error is recovered.)
 
 \begin{figure}[t]
   \centering

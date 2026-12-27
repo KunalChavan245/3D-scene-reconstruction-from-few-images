@@ -51,6 +51,10 @@ def main():
                     time.sleep(2 ** attempt)
         return done
 
+    # Python 3.10's ZipFile.extract creates folders without exist_ok, so threads racing to make the
+    # same folder crash (seen on the rented machine): make them all before the threads start.
+    for d in {os.path.dirname(n) for n in todo}:
+        os.makedirs(os.path.join(args.out, d), exist_ok=True)
     chunks = [todo[i::args.workers] for i in range(args.workers)]
     with ThreadPoolExecutor(args.workers) as ex:
         done = sum(ex.map(fetch, [c for c in chunks if c]))

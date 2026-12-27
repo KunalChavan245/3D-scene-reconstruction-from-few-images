@@ -5,7 +5,8 @@
 #   apt-get update -qq && apt-get install -y -qq git
 #   git clone https://github.com/KunalChavan245/3D-scene-reconstruction-from-few-images.git ~/mc/repo
 #   bash ~/mc/repo/scripts/setup_rented_gpu.sh && source ~/.bashrc
-#   (DATASETS=mipnerf360 bash ... fetches Mip-NeRF 360 instead of LLFF; default: llff)
+#   (DATASETS=mipnerf360 bash ... fetches Mip-NeRF 360 instead of LLFF; DATASETS=mipnerf360_small fetches
+#   only its images_8 + sparse/ by range requests, a few hundred MB; default: llff)
 #
 # Handles what went wrong on the first machine: no `python` command, a pip too old for an
 # editable install, no CUDA compiler (nvcc), no Python headers (Python.h) for gsplat's build,
@@ -38,7 +39,7 @@ say "3/8 repository and Python packages"
 [ -d "$REPO/.git" ] || git clone -q https://github.com/KunalChavan245/3D-scene-reconstruction-from-few-images.git "$REPO"
 git -C "$REPO" pull -q --ff-only || true
 git -C "$REPO" log --oneline -1
-python -m pip install -q -e "$REPO" ninja lpips matplotlib opencv-python-headless transformers einops safetensors huggingface_hub
+python -m pip install -q -e "$REPO" ninja lpips matplotlib opencv-python-headless transformers einops safetensors huggingface_hub remotezip
 python -c "import vggt" 2>/dev/null || python -m pip install -q --no-deps git+https://github.com/facebookresearch/vggt
 
 say "4/8 CUDA compiler matching PyTorch's CUDA version"
@@ -87,6 +88,12 @@ if [[ " $DATASETS " == *" mipnerf360 "* ]]; then
   fi
   [ -e "$REPO/data/mipnerf360" ] || ln -s "$BASE/mipnerf360" "$REPO/data/mipnerf360"
   ls "$REPO/data/mipnerf360/"
+fi
+
+if [[ " $DATASETS " == *" mipnerf360_small "* ]]; then
+  # Only images_8 + sparse/ of the 7 scenes (a few hundred MB), read out of the zip by range requests.
+  (cd "$REPO" && python scripts/fetch_mipnerf360_subset.py --out "$BASE/mipnerf360")
+  [ -e "$REPO/data/mipnerf360" ] || ln -s "$BASE/mipnerf360" "$REPO/data/mipnerf360"
 fi
 
 say "6/8 compile gsplat once (about 5 minutes the first time)"

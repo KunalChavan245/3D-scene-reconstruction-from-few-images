@@ -1,11 +1,12 @@
 # Kaggle (free GPU): the runs reviewers asked for
 
-Two parts, one Kaggle session each, same notebook. The plan behind them (why these runs and not more, and what is cited instead of rerun) is in [REVIEWER_EXPERIMENTS.md](REVIEWER_EXPERIMENTS.md).
+Three parts, one Kaggle session each, same notebook. The plan behind them (why these runs and not more, and what is cited instead of rerun) is in [REVIEWER_EXPERIMENTS.md](REVIEWER_EXPERIMENTS.md).
 
 | Part | Question it answers | Runs | T4 time (guess) |
 |---|---|---|---|
 | `da3` | Is the cost of honest poses a VGGT artefact? Same measurement with a second pose estimator, Depth Anything 3. | 60 | about 16 GPU hours, about 8 hours on T4 x2 |
 | `lambda` | Is "mono depth beats VGGT depth" a tuning artefact of the depth weight λ? | 112 | about 19 GPU hours, about 9.5 hours on T4 x2 |
+| `instantsplat` | How does a published honest-pose method do on our splits, scored the same way? | 22 scenes | about 2 to 4 GPU hours plus about 20 minutes of installing |
 
 Per-run times on a T4 are estimates: LLFF 3 views took about 10 minutes per run on Kaggle in Milestone C; Mip-NeRF 360 has never run on a T4, so 15 to 20 minutes (12 views) and 20 to 30 minutes (24 views) are guesses from the 4090 timings. Kaggle gives about 30 GPU hours a week and at most 12 hours per session; each part stops starting new runs after 10.5 hours and continues in a new session if anything is left.
 
@@ -35,12 +36,12 @@ Paste each block into its own cell, in this order. Only Cell 4 changes between t
 
 The last two lines should say `2 GPUs`, `Tesla T4` and `DA3 import OK`. If the numpy version printed starts with 1 while it said 2 before, a package downgraded it; send the output.
 
-### Cell 2: data (LLFF about 3 minutes; Mip-NeRF 360, part `da3` only, about 5 to 10 minutes)
+### Cell 2: data (LLFF about 3 minutes; Mip-NeRF 360, parts `da3` and `instantsplat`, about 5 to 10 minutes)
 
 Both go into `/tmp`, so the images are not saved with the output. For Mip-NeRF 360 only the 1/8-resolution images and the COLMAP model of the 7 scenes are read out of the 12.5 GB zip.
 
 ```python
-PART = "da3"   # "da3" for the first session(s), "lambda" for the second part
+PART = "da3"   # "da3" first, then "lambda", then "instantsplat"
 import glob, os, subprocess
 os.makedirs("data", exist_ok=True)
 if not os.path.exists("/tmp/llff/fern/sparse/0"):
@@ -50,7 +51,7 @@ if not os.path.exists("/tmp/llff/fern/sparse/0"):
 if not os.path.exists("data/llff"):
     os.symlink("/tmp/llff", "data/llff")
 print("LLFF:", sorted(os.listdir("data/llff")))
-if PART == "da3":
+if PART in ("da3", "instantsplat"):
     from remotezip import RemoteZip
     URL = "http://storage.googleapis.com/gresearch/refraw360/360_v2.zip"
     SCENES = ["bicycle", "bonsai", "counter", "garden", "kitchen", "room", "stump"]
@@ -86,11 +87,44 @@ for src in sorted({os.path.dirname(p) for p in glob.glob("/kaggle/input/**/rev/s
 print(len(glob.glob(f"{WORK}/outputs/*/*/*/results.json")), "finished runs so far")
 ```
 
+### Cell 3b: InstantSplat (part `instantsplat` only; about 20 minutes, mostly compiling)
+
+InstantSplat goes into `/tmp` (its MASt3R checkpoint is 2.6 GB and should not be saved with the output). Pinned to the commit the adapter was written against. Its `requirements.txt` is not used, because it would pull gradio; only what its training and geometry code import is installed.
+
+```python
+if PART == "instantsplat":
+    import os, subprocess
+    IS = "/tmp/InstantSplat"
+    if not os.path.exists(f"{IS}/train.py"):
+        subprocess.run(f"git clone -q --recursive https://github.com/NVlabs/InstantSplat.git {IS} && cd {IS} "
+                       "&& git checkout -q b951567ab64a2c830713cc3e43b3dd0deeba81eb && git submodule update -q --init --recursive",
+                       shell=True, check=True)
+    ck = f"{IS}/mast3r/checkpoints/MASt3R_ViTLarge_BaseDecoder_512_catmlpdpt_metric.pth"
+    if not os.path.exists(ck):
+        os.makedirs(os.path.dirname(ck), exist_ok=True)
+        r = subprocess.run(f"wget -q -O {ck} https://download.europe.naverlabs.com/ComputerVision/MASt3R/"
+                           "MASt3R_ViTLarge_BaseDecoder_512_catmlpdpt_metric.pth", shell=True)
+        if r.returncode != 0 and os.path.exists(ck):
+            os.remove(ck)  # a half download; the runs fall back to the Hugging Face copy
+    subprocess.run("pip install -q roma icecream plyfile open3d evo trimesh 'pyglet<2' scikit-learn", shell=True, check=True)
+    subprocess.run(f"cd {IS} && pip install -q --no-build-isolation submodules/simple-knn submodules/diff-gaussian-rasterization",
+                   shell=True, check=True)
+    subprocess.run(f"cd {IS} && pip install -q --no-build-isolation submodules/fused-ssim", shell=True)  # optional
+    subprocess.run(f"cd {IS}/croco/models/curope && python setup.py build_ext --inplace -q", shell=True)  # optional speed-up
+    subprocess.run(f"cd {IS} && python -c 'import diff_gaussian_rasterization, simple_knn, open3d, roma; print(\"InstantSplat deps OK\")'",
+                   shell=True, check=True)
+```
+
+The last line should print `InstantSplat deps OK`. If the MASt3R download from Naver's server fails, skip it: the runs then load the same weights from Hugging Face (`naver/MASt3R_ViTLarge_BaseDecoder_512_catmlpdpt_metric`) on their own.
+
 ### Cell 4: the runs (prepares splits and priors first, then runs two at a time)
 
 ```python
-!python scripts/reviewer_runs.py --part {PART} --work-root /kaggle/working/rev --hours 10.5 -- --no-save-gaussians
+extra = "--instantsplat-dir /tmp/InstantSplat" if PART == "instantsplat" else ""
+!python scripts/reviewer_runs.py --part {PART} {extra} --work-root /kaggle/working/rev --hours 10.5 -- --no-save-gaussians
 ```
+
+For `instantsplat`, each scene prints its time, PSNR and InstantSplat's training-pose error. A scene that fails (most likely Mip-NeRF 360 at 24 views, out of memory in MASt3R's alignment) is listed after `failed:` and the others go on; InstantSplat's own log for it is `rev/instantsplat/<dataset>/<scene>/<n>v/instantsplat.log`. Send it: if 24 views do not fit a T4, the paper reports InstantSplat at 3 (LLFF) and 12 (Mip-NeRF 360) views and says why.
 
 It prints the priors it computes (for `da3`, one line per scene and view count with DA3's pose error, also saved to `rev/da3_pose_errors.txt`), then works silently; progress goes to `rev/sweep_<part>_0.log` and `rev/sweep_<part>_1.log`. At the end it prints the `sweep:` summary lines and writes `rev/RESULTS_<part>.md`.
 
@@ -108,7 +142,7 @@ It prints the priors it computes (for `da3`, one line per scene and view count w
 1. Set `PART` in Cell 2 (`"da3"` first), then *Save Version → Save & Run All (Commit)*. It runs in the background; you can close the browser.
 2. When it ends, open the version's *Output* and send back `RESULTS_<part>.md`, `da3_pose_errors.txt` (part `da3`) and the output of Cell 5 (the `took` and `sweep:` lines, and any file name with a `Traceback`).
 3. If the `sweep:` lines say runs were not started, run the same part again: *Add Input → Your Work → Notebooks*, pick the output of the session that just finished, *Save & Run All*. Cell 3 copies everything forward and finished runs are skipped.
-4. Then switch `PART` to `"lambda"` and run again. Its runs share the same work folder, so keep the `da3` output as an input: the final tables then hold both parts.
+4. Then switch `PART` to `"lambda"` and run again, then to `"instantsplat"`. Its runs share the same work folder, so keep the `da3` output as an input: the final tables then hold both parts.
 
 ## If something goes wrong
 

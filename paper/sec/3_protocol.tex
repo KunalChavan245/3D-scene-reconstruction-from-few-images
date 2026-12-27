@@ -1,0 +1,39 @@
+\section{Protocol}
+\label{sec:protocol}
+
+\paragraph{Splits.}
+Images are sorted by name, every eighth image is held out for testing, and $N$ training views are taken at evenly spaced positions among the rest~\cite{niemeyer2022regnerf}.
+Every run reads its split from a stored file, so all settings use exactly the same images.
+
+\paragraph{Leaky protocol (COLMAP poses).}
+Training and test cameras take their intrinsics and poses from COLMAP run on all images of the scene, as distributed with the datasets.
+By default the Gaussians start from the SfM points seen by at least two training views (``SfM init''); points seen only by test views are excluded, which is already stricter than starting from all SfM points.
+Test views are rendered at their COLMAP poses, which live in the same frame as the training cameras.
+
+\paragraph{Honest protocol (VGGT poses).}
+VGGT~\cite{wang2025vggt} is run once on the $N$ training images only (resized to a 518-pixel longest side, both sides multiples of 14, no crop).
+Its cameras become the training cameras, its intrinsics are rescaled to the training resolution, and the Gaussians start from its unprojected depth maps (pixels below the 30th confidence percentile dropped, at most $10^5$ points; ``VGGT init'').
+No full-view information enters training.
+For evaluation, the reference test cameras must be expressed in VGGT's frame.
+We fit a similarity transform $(s, R, t)$ between the COLMAP and VGGT training cameras and apply it to the COLMAP test cameras.
+Because three forward-facing cameras can be nearly collinear, a centres-only Umeyama fit is ill-posed; we take $R$ as the projection onto $SO(3)$ of the summed relative rotations $\sum_i R_i^{\text{vggt}} (R_i^{\text{colmap}})^\top$ and $s$ from the ratio of camera-centre spreads.
+Test cameras use VGGT's mean focal length.
+The same transform gives the pose error we report: the mean rotation error of the training cameras after alignment, and the camera-centre error relative to the largest distance of a camera from the centroid.
+
+\paragraph{Test-pose refinement.}
+Following pose-free methods~\cite{fan2024instantsplat,fu2024cf3dgs}, each test camera is refined against its own test image with the Gaussians frozen: an $\mathfrak{se}(3)$ correction optimised with Adam for 200 steps (learning rate $2\times10^{-3}$, decayed exponentially to 1\%), on the training photometric loss, keeping the lowest-loss pose.
+Unlike most comparisons, we apply this refinement to \emph{every} pose source, COLMAP included, and store the score both before and after it.
+Under COLMAP poses refinement changes PSNR by at most $0.15$\dB at fixed training poses (\cref{tab:controls_full}), so applying it to both protocols takes nothing away from the leaky one.
+
+\paragraph{Controlling the initialisation.}
+The two protocols differ in two ways at once: the poses and the initial points.
+To separate them we add a control in which COLMAP poses start from the \emph{same} VGGT point cloud, moved into the COLMAP frame with the similarity transform between the training cameras (``COLMAP poses, VGGT init'').
+We call the PSNR difference between this control and the honest protocol the \emph{cost of honest poses}.
+
+\paragraph{Training-pose refinement.}
+As an ablation, the training cameras can be refined jointly with the Gaussians: each camera except the first (which anchors the frame) carries an $\mathfrak{se}(3)$ correction whose translation is expressed in units of the training-camera extent, so one learning rate ($10^{-4}$ by default) means the same in every scene.
+We apply it to both pose sources.
+Since the refined training cameras move the scene's frame, the test cameras are re-anchored on the refined training cameras with the same similarity fit before evaluation.
+
+\paragraph{Metrics.}
+PSNR, SSIM~\cite{wang2004ssim} and LPIPS (VGG)~\cite{zhang2018lpips} on all test views, averaged over the scenes of a dataset within each seed; we report the mean (and in the appendix the standard deviation) over three seeds.

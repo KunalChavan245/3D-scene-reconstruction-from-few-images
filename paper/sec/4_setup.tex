@@ -12,7 +12,7 @@ gsplat 1.5.3 never triggers its own opacity reset because of an operator-precede
 As a further check, plain 3DGS with COLMAP poses scores $15.53\pm0.20$\dB at 3 LLFF views without test-pose refinement, in line with the $15.52$\dB reported for 3DGS by DNGaussian~\cite{li2024dngaussian}.
 
 \paragraph{Depth priors.}
-All depth losses are added with weight $0.05$ and use only pixels that the current render covers (rendered opacity above $0.5$).
+All depth losses are added with the same weight $\lambda=0.05$ and use only pixels that the current render covers (rendered opacity above $0.5$).
 \begin{itemize}
   \item \textbf{mono}: relative inverse depth from Depth Anything V2 Large~\cite{yang2024depthanythingv2}, compared to the rendered inverse depth with a Pearson-correlation loss, which is invariant to the unknown scale and shift~\cite{zhu2024fsgs,xiong2023sparsegs}.
   \item \textbf{VGGT depth}: VGGT's depth maps for the training views, with an $\mathcal{L}_1$ loss normalised by the mean prior depth. Under VGGT poses prior and cameras share one frame, so no alignment is applied; under COLMAP poses the prior is aligned to the render with a per-image least-squares scale and shift.
@@ -22,4 +22,5 @@ All depth losses are added with weight $0.05$ and use only pixels that the curre
 \paragraph{Grid.}
 Each setting (dataset and view count) runs 11 cells: \{COLMAP poses with SfM init, COLMAP poses with VGGT init, VGGT poses\} crossed with the priors (COLMAP with SfM init was run with no prior, mono and confidence-weighted VGGT depth only), plus training-pose refinement at LLFF 3 views and Mip-NeRF 360 12 and 24 views.
 Every cell uses three seeds.
-In total the results in this paper come from 1{,}743 training runs, about three minutes each on an RTX 4090 at 10k steps, run on rented 8-GPU machines; reruns of overlapping cells in different sessions agree within $0.13$\dB.
+Two follow-up experiments answer reviewer questions: Depth Anything 3 (\texttt{DA3-GIANT-1.1})~\cite{lin2026depthanything3} as a second honest pose and initialisation source, with its own matched COLMAP control, at 3 and 9 LLFF and 12 and 24 Mip-NeRF 360 views (seed 0, no prior), and a sweep of the depth-loss weight $\lambda\in\{0.0125, 0.05, 0.2, 0.8, 3.2\}$ for the monocular and VGGT depth priors at 3 LLFF views under VGGT poses (three seeds; $0.05$ with seed 0 as a reproduction check).
+In total the results in this paper come from 2{,}011 training runs of our pipeline, about three minutes each on an RTX 4090 at 10k steps, run on rented 8-GPU machines; reruns of overlapping cells in different sessions agree within $0.13$\dB.

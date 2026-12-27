@@ -65,7 +65,7 @@ def test_aggregation_tables(tmp_path):
     assert mean == pytest.approx(22.5) and std == pytest.approx(0.5) and n == 2
     gains = {(g["scene"], g["pose"]): g["gain"] for g in prior_gain_rows(rows)}
     assert gains[("fern", "colmap")] == pytest.approx(2) and gains[("room", "vggt")] == pytest.approx(-1)
-    assert "| llff | 3 | none | 22.50 | 19.00 | +3.50 |" in leakage_table(rows)
+    assert "| llff | 3 | none | VGGT | 22.50 | 19.00 | +3.50 | 2 |" in leakage_table(rows)
     text = report(rows)
     assert "| llff | 3 | colmap | mono | textureless | -1.00 | 1 | 1 |" in text
     assert "| llff | 3 | colmap | mono | foliage | +2.00 | 1 | 0 |" in text
@@ -87,7 +87,59 @@ def test_leakage_control_table(tmp_path):
     assert "| llff | 3 | COLMAP poses, SfM init | 20.00 | 19.00 | 2 |" in text
     assert "| llff | 3 | COLMAP poses, VGGT init | 21.00 | 20.00 | 2 |" in text
     assert "| llff | 3 | VGGT poses, VGGT init | 18.00 | 16.00 | 2 |" in text
-    assert "| llff | 3 | none | 20.00 | 18.00 | +2.00 |" in text  # the control run stays out of the main tables
+    assert "| llff | 3 | none | VGGT | 20.00 | 18.00 | +2.00 | 2 |" in text  # the control run stays out of the main tables
+
+
+def _fake_run(root, scene, run, pose, prior, seed, psnr, raw=None, n_views=3):
+    d = root / "outputs" / "llff" / scene / run
+    d.mkdir(parents=True)
+    d.joinpath("results.json").write_text(json.dumps({
+        "scene": scene, "config": {"n_views": n_views, "pose_source": pose, "depth_prior": prior, "seed": seed},
+        "stats": {"n_gaussians": 10}, "pose_refined": True, "diagnostics": {},
+        "metrics": {"psnr": psnr, "ssim": 0.5, "lpips": 0.3, "psnr_before_refine": psnr if raw is None else raw}}))
+
+
+def test_second_pose_estimator_gets_its_own_control_block(tmp_path):
+    for scene in ("fern", "room"):
+        for pose, tag, ref, raw in [("colmap", "", 20.0, 19.0), ("colmap", "init-prior", 21.0, 20.0),
+                                    ("vggt", "", 18.0, 16.0), ("colmap", "init-prior_mv-da3", 20.5, 19.5),
+                                    ("da3", "", 19.0, 17.0)]:
+            run = f"pose-{pose}_prior-none_3v_seed0" + (f"_{tag}" if tag else "")
+            _fake_run(tmp_path, scene, run, pose, "none", 0, ref, raw)
+    text = report(collect(tmp_path / "outputs"))
+    assert "| llff | 3 | COLMAP poses, VGGT init | 21.00 | 20.00 | 2 |" in text
+    assert "| llff | 3 | COLMAP poses, DA3 init | 20.50 | 19.50 | 2 |" in text
+    assert "| llff | 3 | DA3 poses, DA3 init | 19.00 | 17.00 | 2 |" in text
+    assert "| llff | 3 | none | DA3 | 20.00 | 19.00 | +1.00 | 2 |" in text
+    assert "| llff | 3 | none | VGGT | 20.00 | 18.00 | +2.00 | 2 |" in text
+
+
+def test_depth_weight_table(tmp_path):
+    from fewview3d.aggregate import depth_weight_table, split_lambda_tag
+
+    assert split_lambda_tag("init-prior_ld0.2") == ("init-prior", 0.2)
+    assert split_lambda_tag("ld0.0125") == ("", 0.0125)
+    assert split_lambda_tag("") == ("", None) and split_lambda_tag("poseopt") == ("poseopt", None)
+    for scene in ("fern", "room"):
+        for seed in (0, 1):
+            _fake_run(tmp_path, scene, f"pose-vggt_prior-none_3v_seed{seed}", "vggt", "none", seed, 17.0)
+            for lam, psnr in ((None, 18.0), (0.2, 18.5), (0.0125, 17.5)):
+                run = f"pose-vggt_prior-mono_3v_seed{seed}" + (f"_ld{lam:g}" if lam else "")
+                _fake_run(tmp_path, scene, run, "vggt", "mono", seed, psnr)
+    # a lambda run on one scene only: compared on the common scenes, so fern alone
+    _fake_run(tmp_path, "fern", "pose-vggt_prior-vggt_3v_seed0", "vggt", "vggt", 0, 18.0)
+    _fake_run(tmp_path, "room", "pose-vggt_prior-vggt_3v_seed0", "vggt", "vggt", 0, 10.0)
+    _fake_run(tmp_path, "fern", "pose-vggt_prior-vggt_3v_seed0_ld0.2", "vggt", "vggt", 0, 19.0)
+    rows = collect(tmp_path / "outputs")
+    table = depth_weight_table(rows)
+    assert "| llff | 3 | vggt | mono | 0.0125 | 17.50 ± 0.00 | 0.500 ± 0.000 | 0.300 ± 0.000 | +0.50 | 2 | 2 |" in table
+    assert "| llff | 3 | vggt | mono | 0.05 | 18.00 ± 0.00 |" in table
+    assert "| llff | 3 | vggt | mono | 0.2 | 18.50 ± 0.00 |" in table
+    assert "| llff | 3 | vggt | vggt | 0.05 | 18.00 ± 0.00 | 0.500 ± 0.000 | 0.300 ± 0.000 | +1.00 | 1 | 1 |" in table
+    assert "| llff | 3 | vggt | vggt | 0.2 | 19.00 ± 0.00 |" in table
+    assert "Depth-prior weight" in report(rows)
+    # ablation runs stay out of the main table
+    assert "| llff | 3 | vggt | mono | 18.00 ± 0.00 |" in report(rows)
 
 
 def test_matched_init_prior_table(tmp_path):
@@ -302,3 +354,29 @@ def test_reeval_summary_table_groups_seeds():
             for s in (0, 1) for sc in ("a", "b")]
     t = summary_table(recs)
     assert "| pose-vggt_prior-none_24v | 4 | 17.00 | 20.50 | 21.00 | 21.50 | 1.0100 | 0.0100 |" in t
+
+
+def test_reviewer_runs_da3_stage_on_two_shards(tmp_path):
+    """The Kaggle driver: a DA3 stage split over two shards, then the DA3 control table."""
+    from fewview3d.priors import mv_prior_path, save_mv_prior
+    from fewview3d.splits import load_split
+    from fewview3d.synthetic import fake_multiview_prior
+
+    scene, depth, _ = make_synthetic_scene()
+    data, work = tmp_path / "data", tmp_path / "work"
+    _export_colmap(scene, data / "llff" / "fern")
+    _run("make_splits.py", "--data-root", data, "--work-root", work, "--dataset", "llff", "--scenes", "fern",
+         "--factor", 1, "--views", 3)
+    split = load_split(work / "splits/llff/fern/split_3views.json")
+    save_mv_prior(mv_prior_path(work / "priors/llff/fern", 3, model="da3"),
+                  fake_multiview_prior(scene, depth, split["train"], scale=0.5))
+    dry = _run("reviewer_runs.py", "--part", "lambda", "--work-root", work, "--dry-run", "--gpus", 2)
+    assert dry.count("stage ") == 5 and "--lambda-depth 0.2" in dry and "--shard 0 --num-shards 2" in dry
+    out = _run("reviewer_runs.py", "--part", "da3", "--data-root", data, "--work-root", work, "--skip-prep",
+               "--stages", 3, "--gpus", 2, "--", "--scenes", "fern", "--factor", 1, "--seeds", 0, "--max-steps", 20,
+               "--no-with-lpips", "--pose-refine-steps", 5, "--max-init-points", 200, "--device", "cpu",
+               "--no-save-renders", "--no-save-gaussians")
+    runs = sorted(p.parent.name for p in (work / "outputs/llff/fern").glob("*/results.json"))
+    assert runs == ["pose-colmap_prior-none_3v_seed0_init-prior_mv-da3", "pose-da3_prior-none_3v_seed0"], out
+    md = (work / "RESULTS_da3.md").read_text()
+    assert "| llff | 3 | COLMAP poses, DA3 init |" in md and "| llff | 3 | DA3 poses, DA3 init |" in md

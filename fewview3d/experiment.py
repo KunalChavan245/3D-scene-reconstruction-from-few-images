@@ -13,6 +13,11 @@ two protocol axes the study is about are:
     from a multi-view model that saw only the training views. Test cameras are
     mapped into that frame and refined photometrically at evaluation time.
 
+    ``da3``: the same honest protocol with a second, independently trained model
+    (Depth Anything 3) in place of VGGT, to check that the honest-pose results are
+    not specific to one pose estimator. ``mv_model`` picks which model's point
+    cloud a COLMAP-pose control run (``init=prior``) starts from.
+
 ``depth_prior``
     ``none``; ``mono`` (per-image relative inverse depth, Pearson loss);
     ``vggt`` (multi-view depth, L1 with every pixel weighted equally); or
@@ -56,6 +61,7 @@ from .render import pick_backend, render
 
 
 POSEOPT_DEFAULT_LR = 1e-4
+LAMBDA_DEPTH_DEFAULT = 0.05
 
 
 @dataclass
@@ -67,7 +73,7 @@ class ExperimentConfig:
     n_views: int = 3
     seed: int = 0
     # depth loss
-    lambda_depth: float = 0.05
+    lambda_depth: float = 0.05  # a non-default value is an ablation and goes into the run name
     depth_align: str = "auto"  # auto | none | scale | scale_shift
     conf_mode: str = "soft"  # none | threshold | soft (used by depth_prior=vggt_conf only)
     conf_lo_q: float = 0.2
@@ -98,6 +104,7 @@ class ExperimentConfig:
     n_random_points: int = 10_000
     init_conf_q: float = 0.3
     sfm_min_views: int = 2
+    mv_model: str = "vggt"  # vggt | da3: multi-view model behind init=prior with COLMAP poses (pose_source=da3 forces da3)
     # evaluation
     test_pose_refine: str = "auto"  # auto (= on, for every pose source) | on | off
     pose_refine_steps: int = 200
@@ -118,6 +125,10 @@ class ExperimentConfig:
         name = f"pose-{self.pose_source}_prior-{self.depth_prior}_{self.n_views}v_seed{self.seed}"
         # A non-default initialisation is a control run; its name says so (and keeps it out of the main tables).
         name += f"_init-{self.init}" if self.init != "auto" else ""
+        if self.pose_source == "colmap" and self.mv_model != "vggt" and resolve_init(self) == "prior":
+            name += f"_mv-{self.mv_model}"  # control run started from another model's point cloud
+        if self.depth_prior != "none" and self.lambda_depth != LAMBDA_DEPTH_DEFAULT:
+            name += f"_ld{self.lambda_depth:g}"  # depth-weight ablation
         if self.optimize_train_poses:
             # Refining the training poses is an ablation; like a control run, its name says so.
             name += "_poseopt" + (f"-lr{self.lr_pose:g}" if self.lr_pose != POSEOPT_DEFAULT_LR else "")
@@ -136,7 +147,26 @@ class Views:
 
 MULTIVIEW_PRIORS = ("vggt", "vggt_conf")
 DEPTH_PRIORS = ("none", "mono", *MULTIVIEW_PRIORS)
-POSE_SOURCES = ("colmap", "vggt")
+# Multi-view models that can supply honest poses, an initial point cloud and multi-view depth.
+MV_MODELS = ("vggt", "da3")
+POSE_SOURCES = ("colmap", *MV_MODELS)
+
+
+def resolve_mv_model(cfg: "ExperimentConfig") -> str:
+    """Which multi-view model's prior file this run reads (poses, point cloud and/or depth)."""
+    if cfg.mv_model not in MV_MODELS:
+        raise ValueError(f"unknown mv_model {cfg.mv_model!r}; choose from {MV_MODELS}")
+    if cfg.pose_source in MV_MODELS:
+        if cfg.mv_model not in ("vggt", cfg.pose_source):
+            raise ValueError(f"pose_source={cfg.pose_source} reads its own prior; mv_model={cfg.mv_model!r} contradicts it")
+        model = cfg.pose_source
+    else:
+        model = cfg.mv_model
+    if model != "vggt" and cfg.depth_prior in MULTIVIEW_PRIORS:
+        # The multi-view depth priors are named after VGGT; keep the labels honest rather than
+        # silently feeding another model's depth under that name.
+        raise ValueError(f"depth_prior={cfg.depth_prior!r} is VGGT depth; with {model} use none or mono")
+    return model
 
 
 def effective_conf_mode(cfg: "ExperimentConfig") -> str:
@@ -172,14 +202,14 @@ def _to_views(images: np.ndarray, K: np.ndarray, w2c: np.ndarray, names: list[st
 def resolve_init(cfg: ExperimentConfig) -> str:
     if cfg.init != "auto":
         return cfg.init
-    return "prior" if cfg.pose_source == "vggt" else "sfm_train"
+    return "prior" if cfg.pose_source in MV_MODELS else "sfm_train"
 
 
 def resolve_depth_align(cfg: ExperimentConfig) -> str:
     """Multi-view depth shares the frame of the poses only if both come from the same model."""
     if cfg.depth_align != "auto":
         return cfg.depth_align
-    return "none" if cfg.pose_source == "vggt" else "scale_shift"
+    return "none" if cfg.pose_source in MV_MODELS else "scale_shift"
 
 
 def points_from_prior(prior: MultiViewPrior, images: np.ndarray, cfg: ExperimentConfig):
@@ -215,10 +245,12 @@ def build_protocol(scene: SceneData, split: dict, cfg: ExperimentConfig, prior_d
     if cfg.depth_prior not in DEPTH_PRIORS:
         raise ValueError(f"unknown depth_prior {cfg.depth_prior!r}; choose from {DEPTH_PRIORS}")
     init = resolve_init(cfg)
-    if cfg.pose_source == "vggt" or cfg.depth_prior in MULTIVIEW_PRIORS or init == "prior":
+    model = resolve_mv_model(cfg)
+    if cfg.pose_source in MV_MODELS or cfg.depth_prior in MULTIVIEW_PRIORS or init == "prior":
         if prior_dir is None:
-            raise ValueError("a prior directory is required for pose_source=vggt, a vggt depth prior or init=prior")
-        mv = load_mv_prior(mv_prior_path(prior_dir, len(tr)), expected_names=train_names)
+            raise ValueError("a prior directory is required for estimated poses, a vggt depth prior or init=prior")
+        mv = load_mv_prior(mv_prior_path(prior_dir, len(tr), model=model), expected_names=train_names)
+        diag["mv_model"] = model
 
     if cfg.pose_source == "colmap":
         K_tr, w2c_tr = scene.K[tr], scene.w2c[tr]
@@ -232,14 +264,14 @@ def build_protocol(scene: SceneData, split: dict, cfg: ExperimentConfig, prior_d
         elif init == "random":
             xyz, rgb = random_points_in_bounds(scene.points, cfg.n_random_points, cfg.seed)
         elif init == "prior":
-            # Control for the pose-leakage comparison: the same VGGT point cloud the honest protocol
+            # Control for the pose-leakage comparison: the same VGGT (or DA3) point cloud the honest protocol
             # starts from, moved into the COLMAP frame with the Sim(3) between the training cameras.
             xyz, rgb = points_from_prior(mv, scene.images[tr], cfg)
             s, R, t = align_cameras_sim3(invert_se3(mv.w2c), invert_se3(scene.w2c[tr]))
             xyz = s * xyz @ R.T + t
         else:
             raise ValueError(f"init={init!r} is not available with COLMAP poses")
-    elif cfg.pose_source == "vggt":
+    elif cfg.pose_source in MV_MODELS:
         h, w = mv.proc_hw
         K_tr = scale_intrinsics(mv.K, W / w, H / h)
         w2c_tr = mv.w2c

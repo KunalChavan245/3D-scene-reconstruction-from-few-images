@@ -1,4 +1,4 @@
-"""How much the honest (VGGT) poses cost against COLMAP poses, across datasets and view counts.
+"""How much the honest (VGGT or DA3, --model) poses cost against COLMAP poses, across datasets and view counts.
 
     python scripts/plot_pose_cost.py docs/results/raw/llff_3v_RESULTS.md docs/results/raw/llff_6v_9v_RESULTS.md \
         docs/results/raw/mipnerf360_12v_RESULTS.md docs/results/raw/mipnerf360_24v_RESULTS.md \
@@ -20,7 +20,7 @@ from plot_results import COLORS, TEXT, TEXT2, _style, mean_std, tables
 NAMES = {"llff": "LLFF", "mipnerf360": "Mip-NeRF 360"}
 
 
-def gaps(paths):
+def gaps(paths, model: str = "VGGT"):
     out = {}
     for p in paths:
         rows = {}
@@ -29,8 +29,8 @@ def gaps(paths):
                 for r in v:
                     rows[(r[0], int(r[1]), r[2])] = (mean_std(r[3])[0], mean_std(r[4])[0])
         for (d, n, setting), (ref, raw) in rows.items():
-            if setting == "VGGT poses, VGGT init" and (d, n, "COLMAP poses, VGGT init") in rows:
-                c_ref, c_raw = rows[(d, n, "COLMAP poses, VGGT init")]
+            if setting == f"{model} poses, {model} init" and (d, n, f"COLMAP poses, {model} init") in rows:
+                c_ref, c_raw = rows[(d, n, f"COLMAP poses, {model} init")]
                 out[(d, n)] = (c_ref - ref, c_raw - raw)
     return dict(sorted(out.items(), key=lambda kv: (list(NAMES).index(kv[0][0]), kv[0][1])))
 
@@ -39,8 +39,9 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("results_md", nargs="+")
     p.add_argument("--out", default="results/figures/pose_cost_vs_views.png")
+    p.add_argument("--model", default="VGGT", choices=["VGGT", "DA3"], help="which honest pose estimator")
     args = p.parse_args()
-    g = gaps(args.results_md)
+    g = gaps(args.results_md, args.model)
     if not g:
         raise SystemExit("no pose leakage controls table found")
     import matplotlib.pyplot as plt
@@ -63,8 +64,8 @@ def main():
     ax.axhline(0, color="#bbbbbb", linewidth=1, zorder=2)
     ax.set_xticks(x, labels, color=TEXT)
     ax.set_ylim(min(0, min(ref + raw)) - 0.4, max(ref + raw) * 1.15)
-    _style(ax, "PSNR lost with VGGT poses (dB)")
-    ax.set_title("Cost of honest poses, same VGGT start, no depth prior", color=TEXT, loc="left", fontsize=11)
+    _style(ax, f"PSNR lost with {args.model} poses (dB)")
+    ax.set_title(f"Cost of honest poses, same {args.model} start, no depth prior", color=TEXT, loc="left", fontsize=11)
     ax.legend(frameon=False, loc="upper left", fontsize=9, labelcolor=TEXT)
     fig.tight_layout()
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)

@@ -105,20 +105,32 @@ def scene_means(rows: list[dict], metric: str = "psnr") -> dict:
             for k, v in group(rows, ("dataset", "n_views", "pose", "prior", "scene")).items()}
 
 
+HONEST_MODELS = ("vggt", "da3")  # multi-view models that can supply honest poses
+MODEL_LABELS = {"vggt": "VGGT", "da3": "DA3"}
+
+
+def _honest_models(rows) -> list[str]:
+    present = {r["pose"] for r in rows}
+    return [m for m in HONEST_MODELS if m in present]
+
+
 def leakage_table(rows: list[dict], metric: str = "psnr") -> str:
     """How much each configuration loses when full-view COLMAP poses are replaced by honest ones."""
     sm = scene_means(rows, metric)
-    lines = [f"| Dataset | Views | Depth prior | {metric.upper()} COLMAP poses | {metric.upper()} honest poses | Gap |",
-             "|---|---|---|---|---|---|"]
+    lines = [f"| Dataset | Views | Depth prior | Honest poses from | {metric.upper()} COLMAP poses "
+             f"| {metric.upper()} honest poses | Gap | Scenes |",
+             "|---|---|---|---|---|---|---|---|"]
     keys = sorted({(d, n, p) for (d, n, _, p, _) in sm})
     for d, n, prior in keys:
         scenes = sorted({s for (dd, nn, _, pp, s) in sm if (dd, nn, pp) == (d, n, prior)})
-        pairs = [(sm.get((d, n, "colmap", prior, s)), sm.get((d, n, "vggt", prior, s))) for s in scenes]
-        pairs = [(a, b) for a, b in pairs if a is not None and b is not None]
-        if not pairs:
-            continue
-        a, b = np.mean([x for x, _ in pairs]), np.mean([y for _, y in pairs])
-        lines.append(f"| {d} | {n} | {prior} | {a:.2f} | {b:.2f} | {a - b:+.2f} |")
+        for model in _honest_models(rows):
+            pairs = [(sm.get((d, n, "colmap", prior, s)), sm.get((d, n, model, prior, s))) for s in scenes]
+            pairs = [(a, b) for a, b in pairs if a is not None and b is not None]
+            if not pairs:
+                continue
+            a, b = np.mean([x for x, _ in pairs]), np.mean([y for _, y in pairs])
+            lines.append(f"| {d} | {n} | {prior} | {MODEL_LABELS[model]} | {a:.2f} | {b:.2f} | {a - b:+.2f} "
+                         f"| {len(pairs)} |")
     return "\n".join(lines)
 
 
@@ -162,13 +174,13 @@ def per_scene_table(rows: list[dict], metric: str = "psnr") -> str:
 
 def pose_error_table(rows: list[dict]) -> str:
     """Accuracy of the honest (estimated) training poses against full-view COLMAP, per scene."""
-    lines = ["| Dataset | Views | Scene | Rotation error (deg) | Centre error (rel. to camera spread) |",
-             "|---|---|---|---|---|"]
-    for (d, n, scene), grp in sorted(group([r for r in rows if r["pose"] != "colmap"],
-                                           ("dataset", "n_views", "scene")).items()):
+    lines = ["| Dataset | Views | Model | Scene | Rotation error (deg) | Centre error (rel. to camera spread) |",
+             "|---|---|---|---|---|---|"]
+    for (d, n, pose, scene), grp in sorted(group([r for r in rows if r["pose"] != "colmap"],
+                                                 ("dataset", "n_views", "pose", "scene")).items()):
         rot, cen = _avg([r["pose_rot_err_deg"] for r in grp]), _avg([r["pose_centre_err"] for r in grp])
         if rot is not None:
-            lines.append(f"| {d} | {n} | {scene} | {rot:.2f} | {cen:.3f} |")
+            lines.append(f"| {d} | {n} | {MODEL_LABELS.get(pose, pose)} | {scene} | {rot:.2f} | {cen:.3f} |")
     return "\n".join(lines)
 
 
@@ -176,28 +188,86 @@ def leakage_control_table(all_rows: list[dict]) -> str:
     """Separate the pose source from the initialisation and the test-pose refinement.
 
     Compares, on the scenes where all three exist and without a depth prior:
-    COLMAP poses + sparse SfM init, COLMAP poses + the VGGT point cloud (control run
-    ``init-prior``), and VGGT poses + the VGGT point cloud. Each with and without
-    test-pose refinement.
+    COLMAP poses + sparse SfM init, COLMAP poses + the model's point cloud (control run
+    ``init-prior``, or ``init-prior_mv-da3`` for DA3), and the model's poses + its point
+    cloud. Each with and without test-pose refinement. One block per multi-view model
+    (VGGT, DA3), so the second pose estimator can be read against the first.
     """
-    variants = [("COLMAP poses, SfM init", "colmap", ""), ("COLMAP poses, VGGT init", "colmap", "init-prior"),
-                ("VGGT poses, VGGT init", "vggt", "")]
     lines = ["| Dataset | Views | Setting | PSNR, test poses refined | PSNR, not refined | Scenes |",
              "|---|---|---|---|---|---|"]
     rows = [r for r in all_rows if r["prior"] == "none"]
-    for d, n in sorted({(r["dataset"], r["n_views"]) for r in rows}):
-        per = {}
-        for label, pose, tag in variants:
-            grp = [r for r in rows if (r["dataset"], r["n_views"], r["pose"], r["tag"]) == (d, n, pose, tag)]
-            per[label] = {s: grp_s for s, grp_s in group(grp, ("scene",)).items()}
-        common = set.intersection(*(set(v) for v in per.values())) if per else set()
-        if not common:
-            continue
-        for label, _, _ in variants:
-            ref = _avg([_avg([r["psnr"] for r in per[label][s] if r["pose_refined"]]) for s in common])
-            raw = _avg([_avg([r["psnr_before_refine"] if r["pose_refined"] else r["psnr"] for r in per[label][s]])
-                        for s in common])
-            lines.append(f"| {d} | {n} | {label} | {_fmt(ref)} | {_fmt(raw)} | {len(common)} |")
+    for model in _honest_models(rows):
+        lab = MODEL_LABELS[model]
+        variants = [("COLMAP poses, SfM init", "colmap", ""),
+                    (f"COLMAP poses, {lab} init", "colmap", "init-prior" + ("" if model == "vggt" else f"_mv-{model}")),
+                    (f"{lab} poses, {lab} init", model, "")]
+        for d, n in sorted({(r["dataset"], r["n_views"]) for r in rows}):
+            per = {}
+            for label, pose, tag in variants:
+                grp = [r for r in rows if (r["dataset"], r["n_views"], r["pose"], r["tag"]) == (d, n, pose, tag)]
+                per[label] = {s: grp_s for s, grp_s in group(grp, ("scene",)).items()}
+            # The two cells that share the point cloud are required; the SfM-init baseline is shown
+            # when it exists on the same scenes (a second-estimator session may not rerun it).
+            common = set(per[variants[1][0]]) & set(per[variants[2][0]])
+            if not common:
+                continue
+            for label, _, _ in variants:
+                if not common <= set(per[label]):
+                    continue
+                ref = _avg([_avg([r["psnr"] for r in per[label][s] if r["pose_refined"]]) for s in common])
+                raw = _avg([_avg([r["psnr_before_refine"] if r["pose_refined"] else r["psnr"] for r in per[label][s]])
+                            for s in common])
+                lines.append(f"| {d} | {n} | {label} | {_fmt(ref)} | {_fmt(raw)} | {len(common)} |")
+    return "\n".join(lines)
+
+
+def split_lambda_tag(tag: str) -> tuple[str, float | None]:
+    """``init-prior_ld0.2`` -> (``init-prior``, 0.2); a tag without an ``ld`` part -> (tag, None)."""
+    parts, lam = [], None
+    for part in tag.split("_") if tag else []:
+        if part.startswith("ld"):
+            try:
+                lam = float(part[2:])
+                continue
+            except ValueError:
+                pass
+        parts.append(part)
+    return "_".join(parts), lam
+
+
+def depth_weight_table(all_rows: list[dict], default: float = 0.05) -> str:
+    """Depth-prior weight ablation: each prior at every lambda_depth that was run.
+
+    Runs at the default weight carry no ``ld`` tag; the others end in ``_ld<value>``.
+    Each setting (dataset, views, poses, base tag, prior) is compared on the scenes
+    that exist at every weight, so the columns are like for like. ΔPSNR is against
+    the same setting without a prior.
+    """
+    lines = ["| Dataset | Views | Poses | Depth prior | λ_depth | PSNR ↑ | SSIM ↑ | LPIPS ↓ | ΔPSNR vs no prior | Scenes | Seeds |",
+             "|---|---|---|---|---|---|---|---|---|---|---|"]
+    rows = []
+    for r in all_rows:
+        base, lam = split_lambda_tag(r.get("tag") or "")
+        rows.append({**r, "base_tag": base, "lam": lam if lam is not None else (default if r["prior"] != "none" else None)})
+    ablated = {(r["dataset"], r["n_views"], r["pose"], r["base_tag"], r["prior"]) for r in rows
+               if r["lam"] is not None and r["lam"] != default}
+    order = {p: i for i, p in enumerate(("none", "mono", "vggt", "vggt_conf"))}
+    for d, n, pose, base, prior in sorted(ablated, key=lambda k: (k[0], k[1], k[2], k[3], order.get(k[4], 99))):
+        sel = [r for r in rows if (r["dataset"], r["n_views"], r["pose"], r["base_tag"], r["prior"]) == (d, n, pose, base, prior)]
+        by_lam = group(sel, ("lam",))
+        common = set.intersection(*({r["scene"] for r in g} for g in by_lam.values()))
+        none = [r for r in rows if (r["dataset"], r["n_views"], r["pose"], r["base_tag"], r["prior"]) == (d, n, pose, base, "none")
+                and r["scene"] in common]
+        base_scene = {s: _avg([r["psnr"] for r in g]) for (s,), g in group(none, ("scene",)).items()}
+        label = pose + (f" ({base})" if base else "")
+        for (lam,), g in sorted(by_lam.items()):
+            g = [r for r in g if r["scene"] in common]
+            cells = [_fmt(*seed_mean_std(g, m)[:2], digits=2 if m == "psnr" else 3) for m in METRICS]
+            per = {s: _avg([r["psnr"] for r in gs]) for (s,), gs in group(g, ("scene",)).items()}
+            both = [s for s in per if base_scene.get(s) is not None and per[s] is not None]
+            delta = f"{_avg([per[s] - base_scene[s] for s in both]):+.2f}" if both else "n/a"
+            lines.append(f"| {d} | {n} | {label} | {prior} | {lam:g} | " + " | ".join(cells)
+                         + f" | {delta} | {len(common)} | {seed_mean_std(g, 'psnr')[2]} |")
     return "\n".join(lines)
 
 
@@ -287,6 +357,7 @@ def report(rows: list[dict]) -> str:
         "## Depth priors with matched initialisation (both pose sources start from the VGGT point cloud)",
         matched_init_prior_table(all_rows),
         "## Refining the training poses during optimisation", training_pose_table(all_rows),
+        "## Depth-prior weight (λ_depth) ablation", depth_weight_table(all_rows),
         "## Where does a prior help or hurt? (by scene type)", scene_type_table(rows),
         "## Per-scene gain of each prior", per_scene_table(rows),
         "## Honest pose accuracy (estimated training poses vs full-view COLMAP)", pose_error_table(rows),

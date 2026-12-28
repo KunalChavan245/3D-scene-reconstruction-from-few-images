@@ -71,9 +71,12 @@ def _render_gsplat(params, w2c, K, width, height, sh_degree, near, background):
         near_plane=near,
         packed=False,
         render_mode="RGB+ED",
-        backgrounds=background,
     )
-    return out[..., :3], out[..., 3], alpha[..., 0], info
+    rgb = out[..., :3]
+    if background is not None:
+        # composited here: gsplat wants a background per channel incl. depth ([C, 4] for RGB+ED)
+        rgb = rgb + (1.0 - alpha) * background.to(rgb).reshape(-1, 1, 1, 3)
+    return rgb, out[..., 3], alpha[..., 0], info
 
 
 def quat_to_rotmat(q: torch.Tensor) -> torch.Tensor:

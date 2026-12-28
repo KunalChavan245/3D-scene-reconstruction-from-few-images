@@ -112,6 +112,13 @@ class ExperimentConfig:
     pose_noise_trans: float = 0.0  # fraction of the camera spread
     pose_noise_focal: float = 0.0  # relative focal error, random sign per camera
     pose_noise_mode: str = "random"  # random | corr (same sizes, errors agree between neighbouring cameras)
+    # init=prior: which cameras the multi-view model's depth maps are unprojected through (pose-geometry
+    # consistency test). "model": the model's own cameras (default; with COLMAP poses the cloud is then moved
+    # into the COLMAP frame by one Sim(3), so it does not follow injected pose noise). "train": the training
+    # cameras actually used (COLMAP poses only; with pose noise the init then agrees with the noisy poses, as
+    # VGGT's init agrees with VGGT's poses). "colmap": the exact COLMAP cameras mapped into the model's frame
+    # (estimated poses only; the reverse case: an init that agrees with the exact poses, not the model's).
+    init_through: str = "model"  # model | train | colmap
     # evaluation
     test_pose_refine: str = "auto"  # auto (= on, for every pose source) | on | off
     pose_refine_steps: int = 200
@@ -137,6 +144,8 @@ class ExperimentConfig:
             name += f"_mv-{self.mv_model}"  # control run started from another model's point cloud
         if pose_noise_active(self):
             name += "_" + noise_label(self)  # controlled-perturbation run
+        if self.init_through != "model":
+            name += f"_initvia-{self.init_through}"  # init unprojected through other cameras (consistency test)
         if self.depth_prior == "vggt_conf" and self.conf_mode != "soft":
             name += f"_conf-{self.conf_mode}"  # confidence-weighting diagnostic
         if self.depth_prior != "none" and self.lambda_depth != LAMBDA_DEPTH_DEFAULT:
@@ -236,13 +245,18 @@ def resolve_depth_align(cfg: ExperimentConfig) -> str:
     return "none" if cfg.pose_source in MV_MODELS else "scale_shift"
 
 
-def points_from_prior(prior: MultiViewPrior, images: np.ndarray, cfg: ExperimentConfig):
-    """Unproject the confident part of the predicted depth maps into one coloured point cloud."""
+def points_from_prior(prior: MultiViewPrior, images: np.ndarray, cfg: ExperimentConfig,
+                      c2w: np.ndarray | None = None, K: np.ndarray | None = None, depth_scale: float = 1.0):
+    """Unproject the confident part of the predicted depth maps into one coloured point cloud.
+
+    By default each map goes through the model's own camera. ``c2w`` / ``K`` (at the prior's processing
+    size) / ``depth_scale`` replace them, e.g. to unproject through other training cameras."""
     h, w = prior.proc_hw
-    c2w = invert_se3(prior.w2c)
+    c2w = invert_se3(prior.w2c) if c2w is None else c2w
+    K = prior.K if K is None else K
     xyz, rgb = [], []
     for i in range(len(prior.names)):
-        pts = unproject_depth(prior.depth[i].astype(np.float64), prior.K[i], c2w[i]).reshape(-1, 3)
+        pts = unproject_depth(prior.depth[i].astype(np.float64) * depth_scale, K[i], c2w[i]).reshape(-1, 3)
         img = torch.as_tensor(images[i], dtype=torch.float32).permute(2, 0, 1)[None] / 255.0
         col = torch.nn.functional.interpolate(img, size=(h, w), mode="bilinear", align_corners=False, antialias=True)
         col = col[0].permute(1, 2, 0).reshape(-1, 3).clamp(0, 1).numpy()
@@ -257,6 +271,15 @@ def points_from_prior(prior: MultiViewPrior, images: np.ndarray, cfg: Experiment
     return xyz, rgb
 
 
+def _consistent_init(mv: MultiViewPrior, scene: SceneData, tr, c2w_tr: np.ndarray, K_tr: np.ndarray, cfg):  # noqa: D401
+    """The model's depth maps, in COLMAP units, unprojected through the given training cameras: the init
+    then agrees with those cameras (whatever their error), as the model's own init agrees with its poses."""
+    s0, _, _ = align_cameras_sim3(invert_se3(mv.w2c), invert_se3(scene.w2c[tr]))  # model -> COLMAP scale
+    h, w = mv.proc_hw
+    K = scale_intrinsics(K_tr, w / scene.width, h / scene.height)
+    return points_from_prior(mv, scene.images[tr], cfg, c2w=c2w_tr, K=K, depth_scale=s0)
+
+
 def build_protocol(scene: SceneData, split: dict, cfg: ExperimentConfig, prior_dir: str | Path | None, device):
     """Return training views, test views (initial poses), init points, depth prior and diagnostics."""
     tr, te = split["train"], split["test"]
@@ -268,6 +291,14 @@ def build_protocol(scene: SceneData, split: dict, cfg: ExperimentConfig, prior_d
         raise ValueError(f"unknown pose_source {cfg.pose_source!r}; choose from {POSE_SOURCES}")
     if pose_noise_active(cfg) and cfg.pose_source != "colmap":
         raise ValueError("pose noise is only defined on top of COLMAP poses (the controlled-perturbation study)")
+    if cfg.init_through not in ("model", "train", "colmap"):
+        raise ValueError(f"unknown init_through {cfg.init_through!r}; choose model, train or colmap")
+    if cfg.init_through != "model" and resolve_init(cfg) != "prior":
+        raise ValueError("init_through needs init=prior")
+    if cfg.init_through == "train" and cfg.pose_source != "colmap":
+        raise ValueError("init_through=train is for COLMAP poses (with or without injected noise)")
+    if cfg.init_through == "colmap" and cfg.pose_source not in MV_MODELS:
+        raise ValueError("init_through=colmap is for estimated poses (the reverse case)")
     if cfg.depth_prior not in DEPTH_PRIORS:
         raise ValueError(f"unknown depth_prior {cfg.depth_prior!r}; choose from {DEPTH_PRIORS}")
     init = resolve_init(cfg)
@@ -307,6 +338,8 @@ def build_protocol(scene: SceneData, split: dict, cfg: ExperimentConfig, prior_d
                                              cfg.pose_noise_focal, seed=1000 + cfg.seed, mode=cfg.pose_noise_mode)
             s, R, t = align_cameras_sim3(gt_c2w_tr, pert_c2w)
             xyz = s * np.asarray(xyz) @ R.T + t
+            if cfg.init_through == "train":
+                xyz, rgb = _consistent_init(mv, scene, tr, pert_c2w, K_tr, cfg)
             w2c_tr = invert_se3(pert_c2w)
             w2c_te = invert_se3(apply_sim3_to_c2w(invert_se3(scene.w2c[te]), s, R, t))
             K_te = np.tile(K_tr.mean(axis=0), (len(te), 1, 1))
@@ -315,6 +348,9 @@ def build_protocol(scene: SceneData, split: dict, cfg: ExperimentConfig, prior_d
             diag["focal_rel_error"] = float(np.abs(K_tr[:, [0, 1], [0, 1]].mean(1) - scene.K[tr][:, [0, 1], [0, 1]].mean(1)).mean() / gt_focal)
             diag["pose_noise"] = {"rot_deg": cfg.pose_noise_rot_deg, "trans": cfg.pose_noise_trans, "focal": cfg.pose_noise_focal,
                                   "mode": cfg.pose_noise_mode}
+        elif cfg.init_through == "train":
+            # zero-noise control of the consistency test: unprojected through the exact cameras
+            xyz, rgb = _consistent_init(mv, scene, tr, invert_se3(scene.w2c[tr]), K_tr, cfg)
     elif cfg.pose_source in MV_MODELS:
         h, w = mv.proc_hw
         K_tr = scale_intrinsics(mv.K, W / w, H / h)
@@ -329,6 +365,11 @@ def build_protocol(scene: SceneData, split: dict, cfg: ExperimentConfig, prior_d
         # Map the ground-truth test cameras into the estimated frame (initial guess only).
         gt_c2w_tr, est_c2w_tr = invert_se3(scene.w2c[tr]), invert_se3(w2c_tr)
         s, R, t = align_cameras_sim3(gt_c2w_tr, est_c2w_tr)
+        if cfg.init_through == "colmap":
+            # reverse case: the model's depth through the exact COLMAP cameras (moved into the model's frame,
+            # whose units the depth is already in), so the init agrees with the exact poses, not the model's
+            K_ex = scale_intrinsics(scene.K[tr], w / W, h / H)
+            xyz, rgb = points_from_prior(mv, scene.images[tr], cfg, c2w=apply_sim3_to_c2w(gt_c2w_tr, s, R, t), K=K_ex)
         w2c_te = invert_se3(apply_sim3_to_c2w(invert_se3(scene.w2c[te]), s, R, t))
         K_te = np.tile(K_tr.mean(axis=0), (len(te), 1, 1))
         diag["train_pose_error"] = pose_errors(est_c2w_tr, gt_c2w_tr)

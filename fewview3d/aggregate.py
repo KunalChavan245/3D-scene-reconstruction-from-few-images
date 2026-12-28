@@ -359,6 +359,53 @@ def training_pose_table(all_rows: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def consistency_table(all_rows: list[dict]) -> str:
+    """Pose-geometry consistency test (part ``why``), paired by scene and seed.
+
+    For each noise level, the cost of the noise (Δ vs exact poses) when the VGGT init stays aligned to the
+    exact cameras (``init via model``, as in the noise part) and when it is unprojected through the noisy
+    training cameras (``init via train``, each against its own zero-noise control). Reverse case: VGGT poses
+    with an init unprojected through the exact COLMAP cameras, against VGGT poses with VGGT's own init.
+    """
+    lines = ["| Dataset | Views | Case | PSNR | Δ, refined | Δ, not refined | Pairs |", "|---|---|---|---|---|---|---|"]
+
+    def unrefined(r):
+        return r["psnr_before_refine"] if r["pose_refined"] else r["psnr"]
+
+    rows = [r for r in all_rows if r["prior"] == "none" and r.get("method", "ours") in ("ours", None)]
+    idx = {(r["dataset"], r["n_views"], r["pose"], r["tag"], r["scene"], r["seed"]): r for r in rows}
+
+    def delta(d, n, pose_a, tag_a, pose_b, tag_b):
+        # only the (scene, seed) pairs the consistency runs have, so every row compares the same runs
+        keep = {(r["scene"], r["seed"]) for r in rows if (r["dataset"], r["n_views"]) == (d, n) and "initvia-" in r["tag"]}
+        pairs = [(idx[(d, n, pose_a, tag_a, s, k)], b) for (dd, nn, pb, tb, s, k), b in idx.items()
+                 if (dd, nn, pb, tb) == (d, n, pose_b, tag_b) and (d, n, pose_a, tag_a, s, k) in idx and (s, k) in keep]
+        if not pairs:
+            return None
+        return (_avg([b["psnr"] for _, b in pairs]), _avg([b["psnr"] - a["psnr"] for a, b in pairs]),
+                _avg([unrefined(b) - unrefined(a) for a, b in pairs]), len(pairs))
+
+    settings = sorted({(r["dataset"], r["n_views"]) for r in rows if "initvia-" in (r["tag"] or "")})
+    for d, n in settings:
+        levels = sorted({r["tag"].replace("init-prior_", "").replace("_initvia-train", "") for r in rows
+                         if (r["dataset"], r["n_views"]) == (d, n) and r["tag"].endswith("_initvia-train") and "noise-" in r["tag"]})
+        cases = []
+        for lv in levels:
+            cases.append((f"{lv.replace('noise-', 'noise ')}, init via model (aligned to exact poses)",
+                          ("colmap", "init-prior"), ("colmap", f"init-prior_{lv}")))
+            cases.append((f"{lv.replace('noise-', 'noise ')}, init via noisy training cameras",
+                          ("colmap", "init-prior_initvia-train"), ("colmap", f"init-prior_{lv}_initvia-train")))
+        cases.append(("control: exact poses, init via exact cameras vs via model", ("colmap", "init-prior"),
+                      ("colmap", "init-prior_initvia-train")))
+        cases.append(("reverse: VGGT poses, init via exact COLMAP cameras vs VGGT's own", ("vggt", ""), ("vggt", "initvia-colmap")))
+        cases.append(("reference: VGGT poses (own init) vs exact poses (init via model)", ("colmap", "init-prior"), ("vggt", "")))
+        for label, (pa, ta), (pb, tb) in cases:
+            r = delta(d, n, pa, ta, pb, tb)
+            if r:
+                lines.append(f"| {d} | {n} | {label} | {_fmt(r[0])} | {r[1]:+.2f} | {r[2]:+.2f} | {r[3]} |")
+    return "\n".join(lines)
+
+
 def perturbation_table(all_rows: list[dict]) -> str:
     """Controlled pose perturbation: COLMAP poses + VGGT init with known training-pose errors.
 
@@ -381,7 +428,7 @@ def perturbation_table(all_rows: list[dict]) -> str:
         if not base:
             continue
         variants = []
-        for tag in sorted({r["tag"] for r in sel if r["pose"] == "colmap" and "noise-" in r["tag"]},
+        for tag in sorted({r["tag"] for r in sel if r["pose"] == "colmap" and "noise-" in r["tag"] and "initvia-" not in r["tag"]},
                           key=lambda t: (("poseopt" in t), t)):
             label = tag.replace("init-prior_", "").replace("noise-", "noise ").replace("_poseopt", ", refined during training").replace("-corr", ", correlated")
             variants.append((label, group([r for r in sel if r["pose"] == "colmap" and r["tag"] == tag], ("scene",)), True))
@@ -568,6 +615,7 @@ def report(rows: list[dict]) -> str:
         "## Refining the training poses during optimisation", training_pose_table(all_rows),
         "## Depth-prior weight (λ_depth) ablation", depth_weight_table(all_rows),
         "## Controlled pose perturbation (COLMAP poses + VGGT init, known training-pose errors)", perturbation_table(all_rows),
+        "## Why do VGGT's pose errors cost less? Pose-geometry consistency test", consistency_table(all_rows),
         "## Other reconstruction methods under both pose sources", method_table(all_rows),
         "## Split-image audit of test-pose refinement", split_audit_table(all_rows),
         "## Confidence-weighting diagnostic (inverted / shuffled weights at the same mean)", confidence_control_table(all_rows),

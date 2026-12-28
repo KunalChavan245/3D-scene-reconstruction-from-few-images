@@ -82,7 +82,11 @@ rm -f $BASE/fsgs.ok $BASE/anysplat.ok
   git -C $ASP checkout -q $ASP_COMMIT
   # its pinned torch_scatter / xformers / old gsplat are not installed: scripts/run_anysplat.py replaces the
   # two kernels it uses with pure-PyTorch versions and renders with our gsplat
-  python -m pip install -q e3nn jaxtyping beartype colorspacious omegaconf einops huggingface_hub safetensors
+  # dacite, lightning and scikit-video are imported by its package __init__ chain; torch/numpy stay pinned
+  python -c "import torch,torchvision,numpy;print(f'torch=={torch.__version__}\ntorchvision=={torchvision.__version__}\nnumpy=={numpy.__version__}')" > $BASE/asp_pins.txt
+  python -m pip install -q -c $BASE/asp_pins.txt e3nn jaxtyping beartype colorspacious omegaconf einops huggingface_hub safetensors \
+    dacite lightning scikit-video opencv-python-headless imageio matplotlib scipy
+  (cd $ASP && python -c "import sys; sys.path.insert(0, '$BASE/repo'); from fewview3d.anysplat import install_shims; install_shims(); from src.model.model.anysplat import AnySplat; print('AnySplat import OK')")
   python -c "from huggingface_hub import snapshot_download; snapshot_download('lhjiang/anysplat'); print('AnySplat weights OK')"
 ) > $BASE/install_anysplat.log 2>&1
 [ $? = 0 ] && touch $BASE/anysplat.ok && echo "AnySplat ready" || { echo "AnySplat install failed (see $BASE/install_anysplat.log): part anysplat will be skipped"; tail -n 8 $BASE/install_anysplat.log; }

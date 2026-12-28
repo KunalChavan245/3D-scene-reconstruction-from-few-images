@@ -5,7 +5,7 @@ input photos (3 to 9 on LLFF and DTU, 12 or 24 on Mip-NeRF 360), not from COLMAP
 scene. How much of the published quality survives? Which evaluation choices hide the difference? And which depth
 prior actually helps?
 
-> **Status (28 Dec 2026).** About 3,450 GPU training runs on real data. The 28 Dec pre-ICCV run added:
+> **Status (28 Dec 2026).** About 3,570 GPU training runs on real data. The 28 Dec pre-ICCV run added:
 > a third dataset with ground-truth geometry (DTU), a second reconstruction method (FSGS), a feed-forward
 > baseline (AnySplat), controlled pose noise, a split-image audit of test-pose refinement, a confidence-weighting
 > test and an honest baseline recipe.
@@ -46,9 +46,11 @@ photos (leaky). Right: VGGT poses from the 9 photos only (honest). Both start fr
    - At LLFF 9 views: −0.84 dB for VGGT's 0.23° vs −2.82 dB for random 0.3°.
    - A correlated-noise control shows that a shared focal error is almost free. But agreement between cameras
      does not explain the rotation and translation part.
-   - A pose-geometry consistency test is under way (see [Open question](#open-question)).
+   - Pose-geometry consistency is rejected too. The cost follows image-space error better than degrees, but
+     the question stays open (see [Open question](#open-question)).
 5. **Training-pose refinement removes most of what remains.** At Mip-NeRF 360 24 views the gap shrinks from 1.78
-   to 0.53 dB. An honest recipe fixed before the run (VGGT poses + init, training-pose refinement, VGGT depth)
+   to 0.53 dB. On DTU, with refinement for both pose sources, VGGT is ahead in PSNR (+0.28 to +0.79 dB) but behind
+   in Chamfer at every view count. An honest recipe fixed before the run (VGGT poses + init, training-pose refinement, VGGT depth)
    matches or beats the usual leaky protocol in 7 of 8 settings and has the best DTU geometry.
 6. **Depth priors.**
    - Monocular and multi-view (VGGT) depth tie on PSNR once the weight is tuned. VGGT depth is better on SSIM
@@ -130,11 +132,14 @@ The plan for the 28 Dec run was fixed before it ran, including what would count 
 
 ### Open question
 
-Why do VGGT's real pose errors cost so much less than random ones of the same size, and why does the cost grow
-with views? The leading candidate is **pose-geometry consistency**: VGGT's poses and its point cloud come from
-one network and agree with each other, while injected noise moves the cameras away from the geometry they start
-from. The test (part `why`: the init unprojected through the noisy cameras, plus the reverse case) and its
-rejection criteria are fixed in ICCV_EXPERIMENTS.md. _Result: pending (running 28 Dec)._
+Why do VGGT's real pose errors cost so much less than random ones of the same size? Two explanations were
+tested and **rejected** with criteria fixed in advance:
+- errors that agree across cameras (true only for a shared focal error);
+- pose-geometry consistency: making the init agree with the noisy cameras leaves the cost unchanged.
+
+A post-hoc, exploratory check finds that the cost follows image-space (epipolar) error much better than
+degrees. That explains part of VGGT's advantage on LLFF, but not all of it, and not on Mip-NeRF 360
+([details](docs/results/2026-12-28_iccv_runs.md#post-hoc-does-image-space-error-predict-the-cost)).
 
 ## How this differs from existing work
 

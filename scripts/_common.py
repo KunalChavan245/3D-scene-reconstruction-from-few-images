@@ -43,6 +43,10 @@ def load_scene(args, name: str):
     from fewview3d.dataset import load_colmap_scene
     from fewview3d.registry import scene_dir
 
+    if DATASETS[args.dataset].get("format") == "dtu":
+        from fewview3d.dtu import load_dtu_scene
+
+        return load_dtu_scene(scene_dir(args.data_root, args.dataset, name), factor_of(args), name)
     return load_colmap_scene(scene_dir(args.data_root, args.dataset, name), factor_of(args), name,
                              undistort=undistort_of(args))
 

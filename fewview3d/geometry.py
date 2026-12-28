@@ -200,6 +200,44 @@ def scale_intrinsics(K: np.ndarray, sx: float, sy: float) -> np.ndarray:
     return K
 
 
+def perturb_cameras(
+    c2w: np.ndarray, K: np.ndarray, rot_deg: float = 0.0, trans_rel: float = 0.0, focal_rel: float = 0.0,
+    seed: int = 0,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Add pose and focal errors of a known size to every camera (the controlled-perturbation study).
+
+    * rotation: each camera is turned about its own centre by exactly ``rot_deg`` degrees around a
+      random axis;
+    * translation: each centre moves by exactly ``trans_rel`` times the camera spread (largest distance
+      of a centre from the mean centre, the same unit as ``pose_errors``'s centre error) in a random
+      direction;
+    * focal: fx and fy are multiplied by ``1 + focal_rel`` or ``1 - focal_rel`` (random sign per camera).
+
+    Exact magnitudes with random directions keep the error size the x-axis of the study, rather than
+    a distribution. The draws depend only on ``seed`` and the number of cameras.
+    """
+    c2w = np.array(c2w, dtype=np.float64, copy=True)
+    K = np.array(K, dtype=np.float64, copy=True)
+    rng = np.random.default_rng(seed)
+    n = len(c2w)
+    axes = rng.normal(size=(n, 3))
+    axes /= np.linalg.norm(axes, axis=1, keepdims=True)
+    dirs = rng.normal(size=(n, 3))
+    dirs /= np.linalg.norm(dirs, axis=1, keepdims=True)
+    signs = rng.choice([-1.0, 1.0], size=n)
+    extent = camera_extent(c2w)
+    theta = np.radians(rot_deg)
+    for i in range(n):
+        a = axes[i]
+        A = np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]])
+        Rn = np.eye(3) + np.sin(theta) * A + (1 - np.cos(theta)) * A @ A
+        c2w[i, :3, :3] = Rn @ c2w[i, :3, :3]
+        c2w[i, :3, 3] += trans_rel * extent * dirs[i]
+        K[i, 0, 0] *= 1 + signs[i] * focal_rel
+        K[i, 1, 1] *= 1 + signs[i] * focal_rel
+    return c2w, K
+
+
 def camera_extent(c2w: np.ndarray) -> float:
     """Largest distance of a camera centre from the mean centre."""
     c = np.asarray(c2w)[:, :3, 3]

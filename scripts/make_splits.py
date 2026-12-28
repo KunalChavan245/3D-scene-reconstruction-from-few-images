@@ -21,7 +21,12 @@ def main():
     for name in scenes_of(args):
         scene = load_scene(args, name)
         for n in views:
-            split = make_split(len(scene), n, args.test_every)
+            if DATASETS[args.dataset].get("format") == "dtu":
+                from fewview3d.dtu import dtu_split
+
+                split = dtu_split(n)  # the fixed RegNeRF split, not every 8th image
+            else:
+                split = make_split(len(scene), n, args.test_every)
             path = split_dir(args.work_root, args.dataset, name) / split_filename(n)
             save_split(path, scene.names, split, {"dataset": args.dataset, "scene": name, "test_every": args.test_every})
             print(f"{path}: {len(split['train'])} train / {len(split['test'])} test of {len(scene)} images")

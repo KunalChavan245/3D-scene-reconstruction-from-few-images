@@ -82,7 +82,7 @@ RECIPE = dict(optimize_train_poses=True, lambda_depth=0.8)  # with pose vggt, pr
 # minutes per run per process on an RTX 4090 with 2 processes per GPU (from the earlier sessions);
 # replaced by the measured times of --test in its projection
 MINUTES = {("llff", 3): 4.5, ("llff", 6): 5.0, ("llff", 9): 5.5, ("mipnerf360", 12): 5.5, ("mipnerf360", 24): 9.0,
-           ("dtu", 3): 4.0, ("dtu", 6): 4.5, ("dtu", 9): 5.0}
+           ("dtu", 3): 4.0, ("dtu", 6): 4.5, ("dtu", 9): 5.0, ("mipnerf360", 48): 14.0}
 KIND_FACTOR = {"sweep": 1.0, "fsgs": 3.0, "anysplat": 0.6}
 
 
@@ -212,6 +212,21 @@ def build_parts(test: bool) -> dict[str, list[Job]]:
                               + grid("seeds_dtu_matched", DTU_SETTINGS, (1, 2), pose="vggt", over=dict(optimize_train_poses=True)))
     P["seeds_dtu_fixed"] = (grid("seeds_dtu_fixed", DTU_SETTINGS, (1, 2), pose="colmap", init="prior", over=dict(split_eval=True))
                             + grid("seeds_dtu_fixed", DTU_SETTINGS, (1, 2), pose="vggt", over=dict(split_eval=True)))
+    # depth-prior weight sweep at Mip-NeRF 360 12v (added 2026-12-28; the lambda claim rested on LLFF 3v only).
+    # Needs the mono depth maps of the 12-view training images (scripts/queue2_iccv.sh computes them).
+    lam = []
+    for prior in ("mono", "vggt"):
+        for ld in (0.05, 0.2, 0.8, 3.2):
+            lam += grid("lambda360", [("mipnerf360", 12)], pose="vggt", prior=prior,
+                        over={} if ld == 0.05 else dict(lambda_depth=ld))
+    P["lambda360"] = lam
+    # one more view count at the high end (added 2026-12-28): Mip-NeRF 360 at 48 views. Needs the 48-view
+    # splits and VGGT priors (scripts/queue2_iccv.sh makes them).
+    v48 = [("mipnerf360", 48)]
+    P["views48"] = (grid("views48", v48, pose="colmap", init="prior", over=dict(split_eval=True))
+                    + grid("views48", v48, pose="vggt", over=dict(split_eval=True))
+                    + grid("views48", v48, pose="vggt", over=dict(optimize_train_poses=True))
+                    + grid("views48", v48, pose="colmap", init="prior", over=dict(optimize_train_poses=True)))
     P["anysplat_white"] = [replace(j, part="anysplat_white", background="white") for j in P["anysplat"]]
     P["geometry"] = []
     key = [("llff", 3), ("llff", 9), ("mipnerf360", 12), ("mipnerf360", 24)]
@@ -223,7 +238,7 @@ def build_parts(test: bool) -> dict[str, list[Job]]:
 
 
 ORDER = ["audit", "noise", "dtu", "conf", "recipe", "fsgs", "anysplat", "anysplat_white", "geometry", "corr", "seeds", "why", "matched",
-         "seeds_dtu_matched", "seeds_dtu_fixed"]
+         "seeds_dtu_matched", "seeds_dtu_fixed", "lambda360", "views48"]
 
 
 class Driver:

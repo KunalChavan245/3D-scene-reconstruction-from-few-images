@@ -266,3 +266,27 @@ top of the current $20, within the $70 ceiling.
 
 The FSGS speed is the least certain number (±50 %). With `--max-cost 38`, no new run starts after
 about $38. The extra seeds are cut first, and summary.zip is always current.
+
+## Queue 2 (added 2026-12-28, after the main run; written before any of these runs)
+
+Run by `scripts/queue2_iccv.sh` after the DTU seed runs. Each item has its own smoke test and cost cap.
+
+### export: raw files for the paper's figures (no training)
+`scripts/export_paper_visuals.py`: DTU scan34 3v mono vs none (scan picked by a fixed rule: median mono-prior
+PSNR gain at 3v under VGGT poses), with surface points and their distance to the ground truth; middle-view
+renders of COLMAP vs VGGT poses for LLFF fern 3/9v, Mip-NeRF 360 garden 12/24v and stump 24v; training times
+for every run; VGGT and mono-depth inference times (GPU, one scene per setting).
+
+### lambda360: depth-prior weight at Mip-NeRF 360, 12 views (56 runs, seed 0)
+VGGT poses, mono and VGGT depth, λ ∈ {0.05, 0.2, 0.8, 3.2}.
+- **Prediction** (from LLFF 3v): both priors peak at λ 0.2–0.8, their best PSNR is within 0.15 dB of each
+  other, and VGGT depth is better or equal on SSIM/LPIPS.
+- **Counts against "the priors tie at tuned weights"**: the best-λ PSNRs differ by more than 0.3 dB.
+- Seed 0 only; the seed spread of scene means in this setting is about 0.05 dB.
+
+### views48: Mip-NeRF 360 at 48 views (28 runs, seed 0)
+COLMAP poses + VGGT init vs VGGT poses, each with fixed and refined training poses; VGGT on 48 frames.
+- **Question**: does the honest-pose cost keep growing (+0.88 dB at 12v, +1.86 at 24v)?
+- **Reading, fixed now**: gap(48) ≥ gap(24) + 0.3 dB = still growing; within ±0.3 dB = saturating; more than
+  0.3 dB below = shrinking. Shrinking would weaken the "grows with views" claim at the high end; the paper
+  must then say so. With training-pose refinement, the 24v gap was 0.53 dB; the same reading applies.

@@ -29,6 +29,12 @@ states the analysis for each part); nothing below reads an earlier result to cho
             cameras; LLFF 6/9, 360 12/24, seed 0 (90 runs)
   seeds     seeds 1-2 of the audit baselines (LLFF 3/9, 360 12/24) and of the two headline noise
             levels (rotation 0.3 deg, translation 3 %) at all 5 settings
+  anysplat_white  the anysplat runs scored on a white background (AnySplat's own; added after the run)
+  why       pose-geometry consistency test, added after the corr results: VGGT init unprojected through
+            the (noisy) training cameras at exact / rot 0.3 deg / trans 3 % (LLFF 9v, 360 24v) and exact /
+            rot 0.3 deg (LLFF 3v, 360 12v); reverse case VGGT poses + init through the exact COLMAP cameras
+            (LLFF 9v, 360 24v); seed 0 (90 runs)
+  matched   DTU 3/6/9 reference poses + VGGT init + training-pose refinement (45 runs)
 
 Each part starts with a short smoke test (one run at 300 steps); a part whose smoke test fails is
 skipped and the next one runs. Runs execute in a pool (2 per GPU; AnySplat 1 per GPU), each as its
@@ -185,6 +191,20 @@ def build_parts(test: bool) -> dict[str, list[Job]]:
     P["anysplat"] = ([Job("anysplat", "anysplat", d, s, n, pose="anysplat") for d, n in SETTINGS + DTU_SETTINGS for s in scenes(d, test)]
                      + [Job("anysplat", "anysplat", d, s, n, pose="anysplat", mode="crop")
                         for d, n in [("llff", 3), ("mipnerf360", 12)] for s in scenes(d, test)])
+    # pose-geometry consistency test ("why", added 2026-12-28 after the corr results; plan and rejection
+    # criteria in docs/ICCV_EXPERIMENTS.md): the same noise as part noise, but the VGGT init unprojected
+    # through the noisy training cameras, each with its zero-noise control; plus the reverse case
+    why = []
+    big, small = [("llff", 9), ("mipnerf360", 24)], [("llff", 3), ("mipnerf360", 12)]
+    for nz in (dict(), dict(pose_noise_rot_deg=0.3), dict(pose_noise_trans=0.03)):
+        why += grid("why", big, pose="colmap", init="prior", over=dict(nz, init_through="train"))
+    for nz in (dict(), dict(pose_noise_rot_deg=0.3)):
+        why += grid("why", small, pose="colmap", init="prior", over=dict(nz, init_through="train"))
+    why += grid("why", big, pose="vggt", over=dict(init_through="colmap"))
+    P["why"] = why
+    # matched comparisons the claims need: reference/COLMAP poses with training-pose refinement on DTU
+    # (VGGT + refinement was compared with unrefined reference poses only)
+    P["matched"] = grid("matched", DTU_SETTINGS, pose="colmap", init="prior", over=dict(optimize_train_poses=True))
     P["anysplat_white"] = [replace(j, part="anysplat_white", background="white") for j in P["anysplat"]]
     P["geometry"] = []
     key = [("llff", 3), ("llff", 9), ("mipnerf360", 12), ("mipnerf360", 24)]
@@ -195,7 +215,7 @@ def build_parts(test: bool) -> dict[str, list[Job]]:
     return P
 
 
-ORDER = ["audit", "noise", "dtu", "conf", "recipe", "fsgs", "anysplat", "anysplat_white", "geometry", "corr", "seeds"]
+ORDER = ["audit", "noise", "dtu", "conf", "recipe", "fsgs", "anysplat", "anysplat_white", "geometry", "corr", "seeds", "why", "matched"]
 
 
 class Driver:

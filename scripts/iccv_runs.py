@@ -24,6 +24,9 @@ states the analysis for each part); nothing below reads an earlier result to cho
   anysplat  AnySplat feed-forward, all 8 settings (aspect-preserving input), plus the official square
             crop at LLFF 3v and 360 12v
   geometry  Chamfer distance of every DTU run (CPU; needs the DTU ground truth fetched by the wrapper)
+  corr      correlated-noise control, added after the noise results: rotation 0.3 / 1.0 deg and focal 2 %
+            with every camera's error the same size as in part noise but agreeing between neighbouring
+            cameras; LLFF 6/9, 360 12/24, seed 0 (90 runs)
   seeds     seeds 1-2 of the audit baselines (LLFF 3/9, 360 12/24) and of the two headline noise
             levels (rotation 0.3 deg, translation 3 %) at all 5 settings
 
@@ -65,6 +68,10 @@ DTU_SETTINGS = [("dtu", 3), ("dtu", 6), ("dtu", 9)]
 NOISE = [dict(pose_noise_rot_deg=0.1), dict(pose_noise_rot_deg=0.3), dict(pose_noise_rot_deg=1.0),
          dict(pose_noise_trans=0.01), dict(pose_noise_trans=0.03), dict(pose_noise_focal=0.02),
          dict(pose_noise_rot_deg=1.0, optimize_train_poses=True), dict(pose_noise_trans=0.03, optimize_train_poses=True)]
+# correlated control (added 2026-12-28, after the noise part's results): the same error sizes as three
+# random-noise levels, but neighbouring cameras' errors agree (see perturb_cameras mode="corr")
+CORR = [dict(pose_noise_rot_deg=0.3, pose_noise_mode="corr"), dict(pose_noise_rot_deg=1.0, pose_noise_mode="corr"),
+        dict(pose_noise_focal=0.02, pose_noise_mode="corr")]
 RECIPE = dict(optimize_train_poses=True, lambda_depth=0.8)  # with pose vggt, prior vggt
 # minutes per run per process on an RTX 4090 with 2 processes per GPU (from the earlier sessions);
 # replaced by the measured times of --test in its projection
@@ -155,6 +162,9 @@ def build_parts(test: bool) -> dict[str, list[Job]]:
     P["audit"] = (grid("audit", SETTINGS, pose="colmap", init="prior", over=dict(split_eval=True, save_gaussians=True))
                   + grid("audit", SETTINGS, pose="vggt", over=dict(split_eval=True, save_gaussians=True)))
     P["noise"] = [j for nz in NOISE for j in grid("noise", SETTINGS, pose="colmap", init="prior", over=dict(nz))]
+    # not at LLFF 3 views: with 3 cameras an error field that agrees between neighbours and sums to zero
+    # cannot exist (neighbouring axes are 120 deg apart), so the control would not differ from random
+    P["corr"] = [j for nz in CORR for j in grid("corr", SETTINGS[1:], pose="colmap", init="prior", over=dict(nz))]
     P["dtu"] = (grid("dtu", DTU_SETTINGS, pose="colmap", init="prior", over=dict(split_eval=True, save_gaussians=True))
                 + grid("dtu", DTU_SETTINGS, pose="vggt", over=dict(split_eval=True, save_gaussians=True))
                 + grid("dtu", DTU_SETTINGS, pose="vggt", over=dict(optimize_train_poses=True))
@@ -182,7 +192,7 @@ def build_parts(test: bool) -> dict[str, list[Job]]:
     return P
 
 
-ORDER = ["audit", "noise", "dtu", "conf", "recipe", "fsgs", "anysplat", "geometry", "seeds"]
+ORDER = ["audit", "noise", "dtu", "conf", "recipe", "fsgs", "anysplat", "geometry", "corr", "seeds"]
 
 
 class Driver:
@@ -348,7 +358,8 @@ class Driver:
         name = a.base / ("summary_test.zip" if a.test else "summary.zip")
         tmp = name.with_suffix(".tmp")
         with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
-            for f in list(res_dir.glob("*")) + list(a.base.glob("conf_visibility_*.md")) + list(a.base.glob("*pose_errors*.txt")) \
+            for f in list(res_dir.glob("*")) + list(a.base.glob("conf_visibility_*.md")) + list(a.base.glob("*pose_errors*.txt")) + list(a.base.glob("install_*.log")) \
+                    + list(a.base.glob("fetch_dtu*.log")) + list(a.base.glob("pose_consistency/*")) \
                     + [a.base / "iccv_status.json", a.base / "test_report.md"]:
                 if f.is_file():
                     z.write(f, f.relative_to(a.base))

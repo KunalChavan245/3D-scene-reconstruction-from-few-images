@@ -56,21 +56,21 @@ def pose_cost_figure() -> None:
          {3: -0.30},              # training poses refined too: 17.10 - 17.40
          {3: 0.04, 9: 0.97},      # Depth Anything 3 poses, seed 0
          {3: 0.64, 9: 1.24}),     # FSGS, test poses refined, seed 0
-        ("Mip-NeRF 360", [12, 24],
-         [2.27, 4.72],
-         [0.88, 1.82],
-         {12: 0.29, 24: 0.53},    # 18.40 - 18.11 ; 22.25 - 21.72
+        ("Mip-NeRF 360", [12, 24, 48],
+         [2.27, 4.72, 6.83],      # 48 views: seed 0, docs/results/2026-12-28_iccv_runs.md (extra runs)
+         [0.88, 1.82, 3.07],      # 48 views: 25.12 - 22.06 (seed 0)
+         {12: 0.29, 24: 0.53, 48: 0.97},  # 18.40 - 18.11 ; 22.25 - 21.72 ; 25.10 - 24.13
          {12: 0.83, 24: 1.87},
          {12: 0.76, 24: 1.57}),
         ("DTU", [3, 6, 9],
-         [0.69, 2.15, 4.21],      # 19.82-19.13, 21.94-19.79, 25.56-21.35 (seed 0)
-         [-0.59, 0.76, 1.95],     # 19.74-20.33, 21.96-21.20, 25.62-23.67
-         {},                      # matched reference + refinement still running
+         [0.62, 2.13, 4.10],      # three seeds: 19.69-19.07, 21.92-19.79, 25.43-21.33
+         [-0.63, 0.74, 1.84],     # three seeds: 19.59-20.22, 21.93-21.19, 25.49-23.65
+         {3: -0.67, 6: -0.30, 9: -0.32},  # both training poses refined, three seeds
          {},
          {3: -0.95}),
     ]
     fig, axes = plt.subplots(1, 3, figsize=(3.4, 2.15), sharey=True,
-                             gridspec_kw={"width_ratios": [3, 2.2, 3], "wspace": 0.08})
+                             gridspec_kw={"width_ratios": [3, 3, 3], "wspace": 0.08})
     for ax, (title, views, unref, ref, poseopt, da3, fsgs) in zip(axes, panels):
         x = np.arange(len(views))
         ax.axhline(0, color="#c2c2c2", lw=0.8, zorder=1)
@@ -95,7 +95,7 @@ def pose_cost_figure() -> None:
             ax.spines[s].set_visible(False)
     axes[1].set_xlabel("training views")
     axes[0].set_ylabel("PSNR cost of honest poses (dB)")
-    axes[0].set_ylim(-1.2, 5.2)
+    axes[0].set_ylim(-1.2, 7.2)
     handles, labels = axes[0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="lower center", ncol=2, frameon=False, fontsize=5.8,
                handletextpad=0.3, columnspacing=0.8, bbox_to_anchor=(0.5, -0.24))
@@ -146,15 +146,16 @@ def noise_figure() -> None:
 
 # Per-scene cost of honest poses (reference poses + VGGT init minus VGGT poses, no prior, test poses
 # refined), from docs/results/raw/iccv/results.csv (the last session's retrained audit/dtu cells:
-# mean of three seeds at LLFF 3/9 and Mip-NeRF 360 12/24, seed 0 at LLFF 6 and DTU).
-PER_SCENE_COST = {"dtu": {"scan103": {"3": -0.63, "6": 0.67, "9": 0.61}, "scan110": {"3": 0.13, "6": 0.19, "9": 1.3}, "scan114": {"3": -0.13, "6": 0.79, "9": 2.33}, "scan21": {"3": -0.67, "6": 0.84, "9": 2.3}, "scan30": {"3": -2.57, "6": 1.96, "9": 2.23}, "scan31": {"3": 0.07, "6": 1.03, "9": 1.02}, "scan34": {"3": -0.32, "6": 1.45, "9": 2.29}, "scan38": {"3": -0.56, "6": 1.02, "9": 2.07}, "scan40": {"3": -2.42, "6": -0.65, "9": 0.82}, "scan41": {"3": 0.18, "6": 0.96, "9": 1.72}, "scan45": {"3": 0.66, "6": 1.61, "9": 2.89}, "scan55": {"3": -0.47, "6": 1.35, "9": 3.21}, "scan63": {"3": -0.72, "6": 1.35, "9": 1.89}, "scan8": {"3": -0.05, "6": 0.47, "9": 1.48}, "scan82": {"3": -1.41, "6": -1.54, "9": 3.08}}, "llff": {"fern": {"3": 0.24, "6": 1.45, "9": 2.1}, "flower": {"3": -0.41, "6": 1.01, "9": 1.12}, "fortress": {"3": 0.3, "6": 0.77, "9": 1.9}, "horns": {"3": 0.02, "6": 0.95, "9": 1.55}, "leaves": {"3": -1.51, "6": -0.91, "9": -1.31}, "orchids": {"3": -1.32, "6": -1.65, "9": -1.34}, "room": {"3": 0.2, "6": 1.88, "9": 0.86}, "trex": {"3": -0.42, "6": 1.23, "9": 1.83}}, "mipnerf360": {"bicycle": {"12": 1.21, "24": 2.27}, "bonsai": {"12": 0.09, "24": 0.46}, "counter": {"12": 0.36, "24": 1.47}, "garden": {"12": 0.96, "24": 1.78}, "kitchen": {"12": 1.31, "24": 2.36}, "room": {"12": 1.86, "24": 2.19}, "stump": {"12": 0.37, "24": 2.46}}}
+# mean of three seeds at LLFF 3/9, Mip-NeRF 360 12/24 and DTU (queue-1 seeds), seed 0 at LLFF 6
+# and Mip-NeRF 360 48 (results_iccv/results.csv of the final rerun zip).
+PER_SCENE_COST = {"dtu": {"scan103": {"3": -0.77, "6": 0.41, "9": 0.78}, "scan110": {"3": 0.21, "6": 0.12, "9": 1.34}, "scan114": {"3": -0.2, "6": 1.08, "9": 2.07}, "scan21": {"3": -0.72, "6": 0.84, "9": 2.33}, "scan30": {"3": -1.8, "6": 1.97, "9": 2.18}, "scan31": {"3": 0.13, "6": 0.99, "9": 1.38}, "scan34": {"3": -0.22, "6": 1.19, "9": 1.83}, "scan38": {"3": -0.3, "6": 1.34, "9": 2.25}, "scan40": {"3": -2.46, "6": -0.66, "9": 1.45}, "scan41": {"3": -1.31, "6": 0.65, "9": 1.82}, "scan45": {"3": 1.09, "6": 1.57, "9": 2.89}, "scan55": {"3": -0.43, "6": 1.34, "9": 3.26}, "scan63": {"3": -1.27, "6": 0.8, "9": 1.65}, "scan8": {"3": -0.53, "6": 0.7, "9": 1.79}, "scan82": {"3": -0.95, "6": -1.17, "9": 0.54}}, "llff": {"fern": {"3": 0.24, "6": 1.45, "9": 2.1}, "flower": {"3": -0.41, "6": 1.01, "9": 1.12}, "fortress": {"3": 0.3, "6": 0.77, "9": 1.9}, "horns": {"3": 0.02, "6": 0.95, "9": 1.55}, "leaves": {"3": -1.51, "6": -0.91, "9": -1.31}, "orchids": {"3": -1.32, "6": -1.65, "9": -1.34}, "room": {"3": 0.2, "6": 1.88, "9": 0.86}, "trex": {"3": -0.42, "6": 1.23, "9": 1.83}}, "mipnerf360": {"bicycle": {"12": 1.21, "24": 2.27, "48": 4.17}, "bonsai": {"12": 0.09, "24": 0.46, "48": 1.92}, "counter": {"12": 0.36, "24": 1.47, "48": 2.34}, "garden": {"12": 0.96, "24": 1.78, "48": 2.8}, "kitchen": {"12": 1.31, "24": 2.36, "48": 3.39}, "room": {"12": 1.86, "24": 2.19, "48": 3.17}, "stump": {"12": 0.37, "24": 2.46, "48": 3.67}}}
 
 
 def per_scene_cost_figure() -> None:
     """Small multiples: one thin line per scene, dataset mean in blue, two LLFF exceptions in aqua."""
-    panels = [("LLFF", "llff", [3, 6, 9]), ("Mip-NeRF 360", "mipnerf360", [12, 24]), ("DTU", "dtu", [3, 6, 9])]
+    panels = [("LLFF", "llff", [3, 6, 9]), ("Mip-NeRF 360", "mipnerf360", [12, 24, 48]), ("DTU", "dtu", [3, 6, 9])]
     fig, axes = plt.subplots(1, 3, figsize=(3.4, 1.75), sharey=True,
-                             gridspec_kw={"width_ratios": [3, 2.2, 3], "wspace": 0.08})
+                             gridspec_kw={"width_ratios": [3, 3, 3], "wspace": 0.08})
     for ax, (title, key, views) in zip(axes, panels):
         x = np.arange(len(views))
         scenes = PER_SCENE_COST[key]

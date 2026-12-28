@@ -101,7 +101,8 @@ def main():
             with torch.no_grad():
                 gaussians, pose = model.inference(imgs.to(device))
             params = gaussians_to_params(gaussians.means[0], gaussians.covariances[0], gaussians.harmonics[0],
-                                         gaussians.opacities[0])
+                                         gaussians.opacities[0], scales=gaussians.scales[0],
+                                         rotations=gaussians.rotations[0])
             diag = {"init": "anysplat", "mv_model": "anysplat", "anysplat_mode": args.mode,
                     "anysplat_input": [geo["w_in"], geo["h_in"]], "n_gaussians_raw": int(params["means"].shape[0])}
             if args.self_check:

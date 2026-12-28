@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -23,7 +24,10 @@ _GT: dict = {}
 
 def score(args):
     res_path, gt_root, overwrite = args
-    res = json.loads(Path(res_path).read_text())
+    try:  # a run that is finishing right now may still be writing its results.json
+        res = json.loads(Path(res_path).read_text())
+    except (OSError, ValueError):
+        return res_path, "unreadable (rerun later)", None
     if res.get("geometry", {}).get("chamfer") is not None and not overwrite:
         return res_path, "skip", None
     geo = res.get("diagnostics", {}).get("geometry_points")
@@ -38,7 +42,9 @@ def score(args):
         _GT[sid] = load_gt(gt_root, sid)
     out = dtu_chamfer(np.load(pts_path), _GT[sid])
     res["geometry"] = out
-    Path(res_path).write_text(json.dumps(res, indent=2))
+    tmp = Path(res_path).with_suffix(".json.tmp")  # atomic: a reader never sees a half-written file
+    tmp.write_text(json.dumps(res, indent=2))
+    os.replace(tmp, res_path)
     return res_path, "ok", out["chamfer"]
 
 

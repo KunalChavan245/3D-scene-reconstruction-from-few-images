@@ -82,6 +82,28 @@ def test_chamfer_is_zero_for_the_ground_truth_and_grows_with_noise():
     assert exact["chamfer"] < 0.5 < noisy["chamfer"]
     half = dtu_chamfer(stl[stl[:, 2] > 0], gt)  # missing half of the object: completeness suffers
     assert half["completeness"] > 5 * half["accuracy"]
+    # no table plane (official data lacks it for scans 8 and 82): same numbers here, flagged
+    no_plane = dtu_chamfer(stl[stl[:, 2] > 0], {**gt, "plane": None})
+    assert not no_plane["plane"] and half["plane"]
+    np.testing.assert_allclose(no_plane["chamfer"], half["chamfer"])
+
+
+def test_load_gt_without_plane_and_table_keeps_it_out_of_means(tmp_path):
+    from plyfile import PlyData, PlyElement
+    from scipy.io import savemat
+
+    from fewview3d.aggregate import geometry_table
+    from fewview3d.dtu import load_gt
+
+    v = np.array([tuple(p) for p in _sphere(100)], dtype=[("x", "f4"), ("y", "f4"), ("z", "f4")])
+    PlyData([PlyElement.describe(v, "vertex")]).write(str(tmp_path / "stl082_total.ply"))
+    savemat(tmp_path / "ObsMask82_10.mat", {"ObsMask": np.ones((4, 4, 4), np.uint8), "BB": np.zeros((2, 3)), "Res": 5.0})
+    assert load_gt(tmp_path, 82)["plane"] is None
+    base = dict(dataset="dtu", n_views=3, pose="vggt", prior="none", tag="", psnr=20.0, ssim=0.8, lpips=0.2,
+                psnr_full=15.0, accuracy=1.0, completeness=1.0)
+    rows = [dict(base, scene="scan8", chamfer=9.0, geo_plane=False), dict(base, scene="scan21", chamfer=1.0, geo_plane=True)]
+    line = geometry_table(rows).splitlines()[-1]
+    assert "| 1.00 | 2 | 1 |" in line  # Chamfer mean over the plane scan only; 2 scans, 1 geometry scan
 
 
 def test_voxel_downsample():

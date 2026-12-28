@@ -111,6 +111,7 @@ class ExperimentConfig:
     pose_noise_rot_deg: float = 0.0
     pose_noise_trans: float = 0.0  # fraction of the camera spread
     pose_noise_focal: float = 0.0  # relative focal error, random sign per camera
+    pose_noise_mode: str = "random"  # random | corr (same sizes, errors agree between neighbouring cameras)
     # evaluation
     test_pose_refine: str = "auto"  # auto (= on, for every pose source) | on | off
     pose_refine_steps: int = 200
@@ -172,7 +173,7 @@ def noise_label(cfg: "ExperimentConfig") -> str:
     """``noise-r1-t0.03`` style label (only the non-zero components)."""
     parts = [f"{k}{v:g}" for k, v in (("r", cfg.pose_noise_rot_deg), ("t", cfg.pose_noise_trans),
                                       ("f", cfg.pose_noise_focal)) if v]
-    return "noise-" + "-".join(parts)
+    return "noise-" + "-".join(parts) + ("" if cfg.pose_noise_mode == "random" else f"-{cfg.pose_noise_mode}")
 
 
 def resolve_mv_model(cfg: "ExperimentConfig") -> str:
@@ -303,7 +304,7 @@ def build_protocol(scene: SceneData, split: dict, cfg: ExperimentConfig, prior_d
             # intrinsics are the mean training intrinsics, as for VGGT.
             gt_c2w_tr = invert_se3(scene.w2c[tr])
             pert_c2w, K_tr = perturb_cameras(gt_c2w_tr, K_tr, cfg.pose_noise_rot_deg, cfg.pose_noise_trans,
-                                             cfg.pose_noise_focal, seed=1000 + cfg.seed)
+                                             cfg.pose_noise_focal, seed=1000 + cfg.seed, mode=cfg.pose_noise_mode)
             s, R, t = align_cameras_sim3(gt_c2w_tr, pert_c2w)
             xyz = s * np.asarray(xyz) @ R.T + t
             w2c_tr = invert_se3(pert_c2w)
@@ -312,7 +313,8 @@ def build_protocol(scene: SceneData, split: dict, cfg: ExperimentConfig, prior_d
             diag["train_pose_error"] = pose_errors(pert_c2w, gt_c2w_tr)
             gt_focal = float(scene.K[tr][:, [0, 1], [0, 1]].mean())
             diag["focal_rel_error"] = float(np.abs(K_tr[:, [0, 1], [0, 1]].mean(1) - scene.K[tr][:, [0, 1], [0, 1]].mean(1)).mean() / gt_focal)
-            diag["pose_noise"] = {"rot_deg": cfg.pose_noise_rot_deg, "trans": cfg.pose_noise_trans, "focal": cfg.pose_noise_focal}
+            diag["pose_noise"] = {"rot_deg": cfg.pose_noise_rot_deg, "trans": cfg.pose_noise_trans, "focal": cfg.pose_noise_focal,
+                                  "mode": cfg.pose_noise_mode}
     elif cfg.pose_source in MV_MODELS:
         h, w = mv.proc_hw
         K_tr = scale_intrinsics(mv.K, W / w, H / h)

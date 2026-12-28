@@ -168,9 +168,15 @@ def load_gt(gt_root: str | Path, scan: int) -> dict:
     v = PlyData.read(str(_find(gt_root, f"stl{scan:03d}_total.ply"))).elements[0]
     stl = np.stack([v["x"], v["y"], v["z"]], axis=1).astype(np.float64)
     obs = loadmat(str(_find(gt_root, f"ObsMask{scan}_10.mat")))
-    plane = loadmat(str(_find(gt_root, f"Plane{scan}.mat")))["P"]
+    # The official SampleSet.zip has no Plane file for some scans (8 and 82 of our 15). Without the table
+    # plane, completeness is computed against every ground-truth point (the table is not cut off), so such
+    # scans are scored but flagged ("plane": False) and kept out of the headline means.
+    try:
+        plane = np.asarray(loadmat(str(_find(gt_root, f"Plane{scan}.mat")))["P"], dtype=np.float64).reshape(4)
+    except FileNotFoundError:
+        plane = None
     return {"stl": stl, "ObsMask": obs["ObsMask"].astype(bool), "BB": obs["BB"].astype(np.float64),
-            "Res": float(np.asarray(obs["Res"]).reshape(-1)[0]), "plane": np.asarray(plane, dtype=np.float64).reshape(4)}
+            "Res": float(np.asarray(obs["Res"]).reshape(-1)[0]), "plane": plane}
 
 
 def dtu_chamfer(points_mm: np.ndarray, gt: dict, max_dist: float = MAX_DIST_MM, patch: float = 60.0) -> dict:
@@ -186,13 +192,16 @@ def dtu_chamfer(points_mm: np.ndarray, gt: dict, max_dist: float = MAX_DIST_MM, 
     in_obs = obs[grid[ok, 0], grid[ok, 1], grid[ok, 2]]
     data_obs = data_in[ok][in_obs]
     stl = gt["stl"]
-    above = (np.concatenate([stl, np.ones((len(stl), 1))], axis=1) @ gt["plane"]) > 0
-    stl_above = stl[above]
+    if gt.get("plane") is not None:
+        stl_above = stl[(np.concatenate([stl, np.ones((len(stl), 1))], axis=1) @ gt["plane"]) > 0]
+    else:
+        stl_above = stl
     if len(data_obs) == 0 or len(data_in) == 0:
-        return {"accuracy": None, "completeness": None, "chamfer": None, "n_points": int(len(data))}
+        return {"accuracy": None, "completeness": None, "chamfer": None, "n_points": int(len(data)),
+                "plane": gt.get("plane") is not None}
     d2s, _ = cKDTree(stl).query(data_obs, k=1)
     s2d, _ = cKDTree(data_in).query(stl_above, k=1)
     acc = float(d2s[d2s < max_dist].mean()) if (d2s < max_dist).any() else max_dist
     comp = float(s2d[s2d < max_dist].mean()) if (s2d < max_dist).any() else max_dist
     return {"accuracy": acc, "completeness": comp, "chamfer": (acc + comp) / 2, "n_points": int(len(data)),
-            "n_points_in_obs": int(len(data_obs))}
+            "n_points_in_obs": int(len(data_obs)), "plane": gt.get("plane") is not None}

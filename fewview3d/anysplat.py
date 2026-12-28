@@ -33,8 +33,9 @@ PATCH = 14
 SHORT = 448
 
 
-def run_name(n_views: int, seed: int = 0, mode: str = "aspect") -> str:
-    return f"{RUN_PREFIX}_{n_views}v_seed{seed}" + ("" if mode == "aspect" else f"_{mode}")
+def run_name(n_views: int, seed: int = 0, mode: str = "aspect", background: str = "black") -> str:
+    return (f"{RUN_PREFIX}_{n_views}v_seed{seed}" + ("" if mode == "aspect" else f"_{mode}")
+            + ("" if background == "black" else f"_bg{background}"))
 
 
 def input_size(width: int, height: int, mode: str = "aspect") -> tuple[int, int, float]:

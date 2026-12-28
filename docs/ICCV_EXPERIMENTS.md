@@ -290,3 +290,22 @@ COLMAP poses + VGGT init vs VGGT poses, each with fixed and refined training pos
 - **Reading, fixed now**: gap(48) ≥ gap(24) + 0.3 dB = still growing; within ±0.3 dB = saturating; more than
   0.3 dB below = shrinking. Shrinking would weaken the "grows with views" claim at the high end; the paper
   must then say so. With training-pose refinement, the 24v gap was 0.53 dB; the same reading applies.
+
+## Queue 3 (added 2026-12-28; written before any of these runs)
+
+Run by `scripts/queue3_iccv.sh` after queue 2, within $10. InstantSplat and MASt3R get their own environment.
+
+### mast3r: a third pose estimator from the pairwise-matching family (60 runs, seed 0)
+MASt3R global alignment on the training views only (InstantSplat's settings: complete pair graph, 300 steps,
+one shared focal), stored as our prior format. Cells: MASt3R poses + MASt3R points, and COLMAP poses + the same
+MASt3R points, at LLFF 3/9v and Mip-NeRF 360 12/24v (the DA3 check's settings).
+- **Prediction**: the honest-pose cost grows with views as for VGGT and DA3: LLFF 9v > 3v and 360 24v > 12v,
+  each by at least 0.3 dB.
+- **Counts against "not a VGGT-family artefact"**: the cost is flat (within 0.3 dB) or falls with views in both
+  datasets. Larger absolute costs alone do not count against the trend (MASt3R's poses may simply be worse).
+
+### InstantSplat at 10,000 iterations (22 scenes: 360 24v and 12v first, then LLFF 3v)
+- **Question**: is InstantSplat's weak 24-view score (18.42 dB at 1,000 iterations) the iteration count?
+- **Prediction**: 10k iterations raise 360 24v by at least 1 dB.
+- **Counts against our "InstantSplat is below the honest 3DGS pipeline" reading**: at 10k it reaches or beats
+  VGGT poses + training-pose refinement at the same setting (21.72 dB at 360 24v).

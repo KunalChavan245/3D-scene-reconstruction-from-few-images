@@ -368,3 +368,18 @@ def test_lambda_depth_goes_into_the_run_name():
             == "pose-vggt_prior-vggt_3v_seed0_init-random_ld0.0125")
     # without a prior the weight does nothing, so it stays out of the name
     assert ExperimentConfig(lambda_depth=0.2).run_name() == "pose-colmap_prior-none_3v_seed0"
+
+
+def test_third_pose_estimator_mast3r(world, tmp_path):
+    """pose_source=mast3r reads mast3r_<n>views.npz, like da3; the COLMAP control names its point cloud."""
+    scene, depth, split = world
+    tr = split["train"]
+    save_mv_prior(mv_prior_path(tmp_path, len(tr), model="mast3r"),
+                  fake_multiview_prior(scene, depth, tr, scale=0.7, proc_scale=0.5))
+    cfg = ExperimentConfig(pose_source="mast3r", **FAST)
+    assert cfg.run_name() == "pose-mast3r_prior-none_3v_seed0"
+    res = run_experiment(scene, split, cfg, prior_dir=tmp_path, log=None)
+    assert res["diagnostics"]["mv_model"] == "mast3r"
+    assert res["metrics"]["psnr"] > 20
+    ctrl = ExperimentConfig(init="prior", mv_model="mast3r", **FAST)
+    assert ctrl.run_name() == "pose-colmap_prior-none_3v_seed0_init-prior_mv-mast3r"

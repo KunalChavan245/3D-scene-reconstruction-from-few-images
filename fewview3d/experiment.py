@@ -48,6 +48,7 @@ from .geometry import (
     apply_sim3_to_c2w,
     camera_extent,
     invert_se3,
+    perturb_cameras,
     pose_errors,
     scale_intrinsics,
     se3_exp,
@@ -75,7 +76,7 @@ class ExperimentConfig:
     # depth loss
     lambda_depth: float = 0.05  # a non-default value is an ablation and goes into the run name
     depth_align: str = "auto"  # auto | none | scale | scale_shift
-    conf_mode: str = "soft"  # none | threshold | soft (used by depth_prior=vggt_conf only)
+    conf_mode: str = "soft"  # none | threshold | soft | soft_inverted | soft_shuffled (vggt_conf only)
     conf_lo_q: float = 0.2
     conf_hi_q: float = 0.8
     depth_start_step: int = 0
@@ -105,11 +106,17 @@ class ExperimentConfig:
     init_conf_q: float = 0.3
     sfm_min_views: int = 2
     mv_model: str = "vggt"  # vggt | da3: multi-view model behind init=prior with COLMAP poses (pose_source=da3 forces da3)
+    # controlled pose perturbation (COLMAP poses only): known errors added to the training cameras,
+    # which are then handled exactly like estimated poses (test cameras mapped through the same Sim(3))
+    pose_noise_rot_deg: float = 0.0
+    pose_noise_trans: float = 0.0  # fraction of the camera spread
+    pose_noise_focal: float = 0.0  # relative focal error, random sign per camera
     # evaluation
     test_pose_refine: str = "auto"  # auto (= on, for every pose source) | on | off
     pose_refine_steps: int = 200
     pose_refine_lr: float = 2e-3
     pose_refine_focal: bool = False  # also tune the test camera's focal length (diagnostic, see reeval_saved.py)
+    split_eval: bool = False  # also run the split-image audit of test-pose refinement (see evaluate)
     with_lpips: bool = True
     save_renders: bool = True
     save_gaussians: bool = True  # write gaussians.pt (about 60 MB per run at 250k Gaussians)
@@ -127,6 +134,10 @@ class ExperimentConfig:
         name += f"_init-{self.init}" if self.init != "auto" else ""
         if self.pose_source == "colmap" and self.mv_model != "vggt" and resolve_init(self) == "prior":
             name += f"_mv-{self.mv_model}"  # control run started from another model's point cloud
+        if pose_noise_active(self):
+            name += "_" + noise_label(self)  # controlled-perturbation run
+        if self.depth_prior == "vggt_conf" and self.conf_mode != "soft":
+            name += f"_conf-{self.conf_mode}"  # confidence-weighting diagnostic
         if self.depth_prior != "none" and self.lambda_depth != LAMBDA_DEPTH_DEFAULT:
             name += f"_ld{self.lambda_depth:g}"  # depth-weight ablation
         if self.optimize_train_poses:
@@ -143,6 +154,7 @@ class Views:
     K: torch.Tensor  # (N, 3, 3)
     w2c: torch.Tensor  # (N, 4, 4)
     names: list[str]
+    masks: torch.Tensor | None = None  # (N, H, W) bool: score only these pixels (DTU's object masks)
 
 
 MULTIVIEW_PRIORS = ("vggt", "vggt_conf")
@@ -150,6 +162,17 @@ DEPTH_PRIORS = ("none", "mono", *MULTIVIEW_PRIORS)
 # Multi-view models that can supply honest poses, an initial point cloud and multi-view depth.
 MV_MODELS = ("vggt", "da3")
 POSE_SOURCES = ("colmap", *MV_MODELS)
+
+
+def pose_noise_active(cfg: "ExperimentConfig") -> bool:
+    return bool(cfg.pose_noise_rot_deg or cfg.pose_noise_trans or cfg.pose_noise_focal)
+
+
+def noise_label(cfg: "ExperimentConfig") -> str:
+    """``noise-r1-t0.03`` style label (only the non-zero components)."""
+    parts = [f"{k}{v:g}" for k, v in (("r", cfg.pose_noise_rot_deg), ("t", cfg.pose_noise_trans),
+                                      ("f", cfg.pose_noise_focal)) if v]
+    return "noise-" + "-".join(parts)
 
 
 def resolve_mv_model(cfg: "ExperimentConfig") -> str:
@@ -242,6 +265,8 @@ def build_protocol(scene: SceneData, split: dict, cfg: ExperimentConfig, prior_d
     mv: MultiViewPrior | None = None
     if cfg.pose_source not in POSE_SOURCES:
         raise ValueError(f"unknown pose_source {cfg.pose_source!r}; choose from {POSE_SOURCES}")
+    if pose_noise_active(cfg) and cfg.pose_source != "colmap":
+        raise ValueError("pose noise is only defined on top of COLMAP poses (the controlled-perturbation study)")
     if cfg.depth_prior not in DEPTH_PRIORS:
         raise ValueError(f"unknown depth_prior {cfg.depth_prior!r}; choose from {DEPTH_PRIORS}")
     init = resolve_init(cfg)
@@ -271,6 +296,23 @@ def build_protocol(scene: SceneData, split: dict, cfg: ExperimentConfig, prior_d
             xyz = s * xyz @ R.T + t
         else:
             raise ValueError(f"init={init!r} is not available with COLMAP poses")
+        if pose_noise_active(cfg):
+            # Controlled perturbation: the training cameras get errors of a known size and from here on
+            # are treated exactly like estimated poses. The test cameras (and the initial points) are
+            # mapped into their frame with the same Sim(3) the honest protocol uses, and the test
+            # intrinsics are the mean training intrinsics, as for VGGT.
+            gt_c2w_tr = invert_se3(scene.w2c[tr])
+            pert_c2w, K_tr = perturb_cameras(gt_c2w_tr, K_tr, cfg.pose_noise_rot_deg, cfg.pose_noise_trans,
+                                             cfg.pose_noise_focal, seed=1000 + cfg.seed)
+            s, R, t = align_cameras_sim3(gt_c2w_tr, pert_c2w)
+            xyz = s * np.asarray(xyz) @ R.T + t
+            w2c_tr = invert_se3(pert_c2w)
+            w2c_te = invert_se3(apply_sim3_to_c2w(invert_se3(scene.w2c[te]), s, R, t))
+            K_te = np.tile(K_tr.mean(axis=0), (len(te), 1, 1))
+            diag["train_pose_error"] = pose_errors(pert_c2w, gt_c2w_tr)
+            gt_focal = float(scene.K[tr][:, [0, 1], [0, 1]].mean())
+            diag["focal_rel_error"] = float(np.abs(K_tr[:, [0, 1], [0, 1]].mean(1) - scene.K[tr][:, [0, 1], [0, 1]].mean(1)).mean() / gt_focal)
+            diag["pose_noise"] = {"rot_deg": cfg.pose_noise_rot_deg, "trans": cfg.pose_noise_trans, "focal": cfg.pose_noise_focal}
     elif cfg.pose_source in MV_MODELS:
         h, w = mv.proc_hw
         K_tr = scale_intrinsics(mv.K, W / w, H / h)
@@ -299,6 +341,10 @@ def build_protocol(scene: SceneData, split: dict, cfg: ExperimentConfig, prior_d
 
     train = _to_views(scene.images[tr], K_tr, w2c_tr, train_names, device)
     test = _to_views(scene.images[te], K_te, w2c_te, [scene.names[i] for i in te], device)
+    masks = scene.extra.get("masks") or {}
+    if masks and all(n in masks for n in test.names):
+        test.masks = torch.as_tensor(np.stack([masks[n] for n in test.names]), device=device)
+        diag["masked_metrics"] = True
 
     prior = None
     if cfg.depth_prior == "mono":
@@ -323,6 +369,7 @@ CHECKPOINT_VERSION = 1
 _RESUME_IGNORED = {
     "ckpt_every", "resume", "keep_checkpoint", "device", "backend",
     "test_pose_refine", "pose_refine_steps", "pose_refine_lr", "pose_refine_focal", "with_lpips", "save_renders", "save_gaussians",
+    "split_eval",
 }
 
 
@@ -568,6 +615,51 @@ def _mean(values):
     return float(np.mean(vals)) if vals else None
 
 
+SPLIT_KEYS = tuple(f"{m}_split_{k}" for k in ("heldout", "seen", "none") for m in ("psnr", "ssim", "lpips"))
+
+
+def split_image_audit(frozen, test: Views, i: int, w2c_full, K, cfg: ExperimentConfig, sh_deg: int, backend: str) -> dict:
+    """Does test-pose refinement overfit the test image? Refine on one half, score the other.
+
+    The image is split into left and right halves. For each half B: the camera is refined (from the
+    same initial placement, same steps) using only the other half A, then half B is scored
+    ("heldout"). Two references on the same half B: the camera refined on the whole image, as in the
+    standard protocol ("seen"), and the unrefined camera ("none"). Each number is the mean over the
+    two halves. If heldout is close to seen, refining on the test image does not inflate the score;
+    if heldout falls towards none, the standard refinement fits the test image itself.
+    Halves rather than a checkerboard: neighbouring pixels are correlated, so an interleaved mask
+    would leak the scored pixels into the fit. DTU object masks are applied when present.
+    """
+    from .metrics import image_metrics
+
+    H, W = test.images.shape[1:3]
+    target = test.images[i]
+    left = torch.zeros(H, W, dtype=torch.bool, device=target.device)
+    left[:, : W // 2] = True
+    obj = test.masks[i] if test.masks is not None else None
+    scores = {k: [] for k in ("heldout", "seen", "none")}
+    for fit_mask in (left, ~left):
+        score_cols = slice(W // 2, W) if fit_mask is left else slice(0, W // 2)
+        w2c_half, _ = refine_camera_pose(
+            frozen, test.w2c[i], test.K[i], target, steps=cfg.pose_refine_steps, lr=cfg.pose_refine_lr,
+            sh_degree=sh_deg, backend=backend, lambda_dssim=cfg.lambda_dssim,
+            pixel_mask=fit_mask if obj is None else fit_mask & obj)
+        for key, (pose, Kc) in (("heldout", (w2c_half, test.K[i])), ("seen", (w2c_full, K)), ("none", (test.w2c[i], test.K[i]))):
+            with torch.no_grad():
+                rgb, _, _, _ = render(frozen, pose[None], Kc[None], W, H, sh_degree=sh_deg, backend=backend)
+            pred, gt = rgb[0][:, score_cols], target[:, score_cols]
+            if obj is not None:
+                m = obj[:, score_cols][..., None].float()
+                pred, gt = pred * m, gt * m
+            scores[key].append(image_metrics(pred, gt, with_lpips=cfg.with_lpips))
+    out = {}
+    for key, vals in scores.items():
+        for m in ("psnr", "ssim", "lpips"):
+            v = [x[m] for x in vals if x[m] is not None]
+            out[f"{m}_split_{key}"] = float(np.mean(v)) if v else None
+    return out
+
+
 def evaluate(params, test: Views, cfg: ExperimentConfig, refine: bool, out_dir: Path | None = None) -> dict:
     """Render the test views and score them, optionally after photometric pose refinement."""
     device = test.images.device
@@ -589,14 +681,32 @@ def evaluate(params, test: Views, cfg: ExperimentConfig, refine: bool, out_dir: 
             )
             K = info.pop("K", K)
             row.update(info)
+            if cfg.split_eval:
+                row.update(split_image_audit(frozen, test, i, w2c, K, cfg, sh_deg, backend))
         with torch.no_grad():
             rgb, depth, _, _ = render(frozen, w2c[None], K[None], W, H, sh_degree=sh_deg, backend=backend)
-        row.update(image_metrics(rgb[0], test.images[i], with_lpips=cfg.with_lpips))
+        if test.masks is not None:
+            # DTU protocol: object pixels only (background black in both); full-image scores kept too
+            m = test.masks[i][..., None].float()
+            row.update(image_metrics(rgb[0] * m, test.images[i] * m, with_lpips=cfg.with_lpips))
+            row.update({f"{k}_full": v for k, v in image_metrics(rgb[0], test.images[i], with_lpips=False).items()
+                        if v is not None})
+            if "psnr_before_refine" in row:
+                with torch.no_grad():
+                    rgb0, _, _, _ = render(frozen, test.w2c[i][None], test.K[i][None], W, H, sh_degree=sh_deg,
+                                           backend=backend)
+                row["psnr_before_refine_full"] = row["psnr_before_refine"]
+                row["psnr_before_refine"] = image_metrics(rgb0[0] * m, test.images[i] * m, with_lpips=False)["psnr"]
+        else:
+            row.update(image_metrics(rgb[0], test.images[i], with_lpips=cfg.with_lpips))
         per_image.append(row)
         if out_dir is not None and cfg.save_renders:
             _save_png(out_dir / "renders" / f"{Path(name).stem}.png", rgb[0])
             np.save(out_dir / "renders" / f"{Path(name).stem}_depth.npy", depth[0].cpu().numpy().astype(np.float32))
-    summary = {k: _mean([r.get(k) for r in per_image]) for k in ("psnr", "ssim", "lpips", "psnr_before_refine", "focal_scale")}
+    keys = ("psnr", "ssim", "lpips", "psnr_before_refine", "focal_scale", "psnr_full", "ssim_full", "psnr_before_refine_full",
+            *SPLIT_KEYS)
+    summary = {k: _mean([r.get(k) for r in per_image]) for k in keys}
+    summary = {k: v for k, v in summary.items() if v is not None or not k.endswith("_full")}
     summary = {k: v for k, v in summary.items() if v is not None or k != "focal_scale"}
     return {"mean": summary, "per_image": per_image, "pose_refined": refine}
 
@@ -617,6 +727,29 @@ def resolve_test_refine(cfg: ExperimentConfig) -> bool:
     if cfg.test_pose_refine == "auto":
         return True
     return cfg.test_pose_refine == "on"
+
+
+def save_geometry_points(params, scene: SceneData, split: dict, train: Views, w2c_final, cfg: ExperimentConfig,
+                         out: Path, name: str = "geometry_points.npy") -> dict:
+    """Back-project the trained scene from every camera into DTU's mm frame (see fewview3d/dtu.py).
+
+    Every scene camera is placed in the run's frame with the Sim(3) between the reference training
+    cameras and the run's (possibly refined) training cameras, the same placement as the test cameras.
+    The Chamfer distance is computed later on the CPU by scripts/dtu_geometry.py.
+    """
+    from .dtu import gaussian_surface_points
+
+    tr = split["train"]
+    w2c_est = (w2c_final if cfg.optimize_train_poses and w2c_final is not None else train.w2c).detach().cpu().numpy()
+    est_c2w, ref_c2w = invert_se3(w2c_est.astype(np.float64)), invert_se3(scene.w2c[tr])
+    s, R, t = align_cameras_sim3(ref_c2w, est_c2w)
+    w2c_all = invert_se3(apply_sim3_to_c2w(invert_se3(scene.w2c), s, R, t))
+    backend = pick_backend(cfg.backend, params["means"].device)
+    frozen = {k: v.detach() for k, v in params.items()}
+    pts = gaussian_surface_points(frozen, scene, w2c_all, (1.0 / s, R.T, -R.T @ t / s),
+                                  cfg.sh_degree if backend == "gsplat" else 0, backend, seed=cfg.seed)
+    np.save(out / name, pts)
+    return {"file": name, "n_points": int(len(pts)), "sim3_scale": float(s)}
 
 
 def run_experiment(
@@ -648,6 +781,8 @@ def run_experiment(
         diag["train_pose_error_after_opt"] = pose_errors(est_c2w, gt_c2w)
 
     metrics = evaluate(params, test, cfg, resolve_test_refine(cfg), out)
+    if out is not None and scene.extra.get("dataset") == "dtu":
+        diag["geometry_points"] = save_geometry_points(params, scene, split, train, w2c_final, cfg, out)
     result = {
         "scene": scene.name,
         "run": cfg.run_name(),

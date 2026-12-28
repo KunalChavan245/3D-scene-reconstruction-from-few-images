@@ -40,6 +40,8 @@ class SceneData:
     points_rgb: np.ndarray = field(default_factory=lambda: np.zeros((0, 3), dtype=np.uint8))
     point_views: list[np.ndarray] = field(default_factory=list)
     image_paths: list[str] = field(default_factory=list)
+    # dataset-specific extras, e.g. DTU's object masks ({image name: (H, W) bool}) and scale_mat
+    extra: dict = field(default_factory=dict)
 
     @property
     def height(self) -> int:

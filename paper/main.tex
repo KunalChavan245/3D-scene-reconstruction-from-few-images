@@ -1,4 +1,4 @@
-% Draft v5, 28 Dec 2026, aimed at ICCV 2027. No ICCV 2027 author kit was out on
+% Draft v6, 28 Dec 2026, aimed at ICCV 2027. No ICCV 2027 author kit was out on
 % 28 Dec 2026, so this still uses the CVPR 2027 author kit (CVF kits share the layout;
 % swap cvpr.sty for iccv.sty when it is released). Built on the CVPR 2027 author kit
 % (https://github.com/cvpr-org/author-kit); cvpr.sty, ieeenat_fullname.bst and
@@ -14,13 +14,17 @@
 
 %%%%%%%%% PAPER TYPE
 % \usepackage{cvpr}              % camera-ready
-% \usepackage[review]{cvpr}      % anonymous review version (workshop / main track submission)
-\usepackage[pagenumbers]{cvpr}   % arXiv-style draft with page numbers
+% Anonymous review build: latexmk -pdf -jobname=main-review -usepretex='\def\reviewbuild{1}' main.tex
+% (or paper/build_review.sh). Default: arXiv-style draft with page numbers and the author block.
+\providecommand{\reviewbuild}{0}
+\if1\reviewbuild
+  \usepackage[review]{cvpr}
+\else
+  \usepackage[pagenumbers]{cvpr}
+\fi
 
 \input{preamble}
 
-% Anonymised repository link, printed instead of the GitHub link in the review build.
-\def\anonrepourl{}
 
 % Marks results still running (blue). None are left in the text.
 \newcommand{\pending}[1]{\textbf{\color{blue}[Pending#1]}}
@@ -39,7 +43,7 @@
 \definecolor{cvprblue}{rgb}{0.21,0.49,0.74}
 \usepackage[pagebackref,breaklinks,colorlinks,allcolors=cvprblue]{hyperref}
 
-\def\confName{CVPR}
+\def\confName{ICCV}   % only printed in the review header; swap to iccv.sty when the ICCV 2027 kit is out
 \def\confYear{2027}
 
 \newcommand{\dB}{\,dB\xspace}
@@ -63,6 +67,7 @@ University of Massachusetts Amherst\\
 \input{sec/4_setup}
 \input{sec/5_results}
 \input{sec/6_discussion}
+\input{sec/7_llm_statement}
 
 {
     \small

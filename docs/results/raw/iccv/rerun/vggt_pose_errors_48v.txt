@@ -1,0 +1,7 @@
+mipnerf360/bicycle/vggt_48views.npz (computed): rot err 0.56 deg, relative centre err 0.018
+mipnerf360/bonsai/vggt_48views.npz (computed): rot err 0.76 deg, relative centre err 0.021
+mipnerf360/counter/vggt_48views.npz (computed): rot err 0.76 deg, relative centre err 0.009
+mipnerf360/garden/vggt_48views.npz (computed): rot err 0.24 deg, relative centre err 0.008
+mipnerf360/kitchen/vggt_48views.npz (computed): rot err 0.66 deg, relative centre err 0.011
+mipnerf360/room/vggt_48views.npz (computed): rot err 0.67 deg, relative centre err 0.013
+mipnerf360/stump/vggt_48views.npz (computed): rot err 0.70 deg, relative centre err 0.035

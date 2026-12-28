@@ -46,6 +46,8 @@ def main():
     p.add_argument("--views", type=int, nargs="+", required=True)
     p.add_argument("--instantsplat-dir", required=True, help="InstantSplat checkout with the MASt3R checkpoint")
     p.add_argument("--iterations", type=int, default=1000)
+    p.add_argument("--is-python", default=sys.executable,
+                   help="Python for InstantSplat's own scripts (a separate environment); scoring runs in this one")
     p.add_argument("--pose-refine-steps", type=int, default=ExperimentConfig.pose_refine_steps)
     p.add_argument("--device", default="auto")
     p.add_argument("--no-with-lpips", dest="with_lpips", action="store_false")
@@ -63,14 +65,14 @@ def main():
     cfg = ExperimentConfig(pose_refine_steps=args.pose_refine_steps, device=args.device, with_lpips=args.with_lpips)
     failures, done, ran = [], 0, 0
     for k, (name, n) in enumerate(jobs):
-        out = output_dir(args.work_root, args.dataset, name, run_name(n))
+        out = output_dir(args.work_root, args.dataset, name, run_name(n, iterations=args.iterations))
         if (out / "results.json").exists():
             done += 1
             continue
         if args.time_budget_hours > 0 and (time.time() - t0) / 3600 >= args.time_budget_hours:
             print(f"time budget reached; {len(jobs) - k} scene(s) not started")
             break
-        base = Path(args.work_root).resolve() / "instantsplat" / args.dataset / name / f"{n}v"
+        base = Path(args.work_root).resolve() / "instantsplat" / args.dataset / name / (f"{n}v" + ("" if args.iterations == 1000 else f"_it{args.iterations}"))
         src, model, log = base / "src", base / "model", base / "instantsplat.log"
         print(f"=== [{k + 1}/{len(jobs)}] InstantSplat {args.dataset} {name} {n} views", flush=True)
         t_run = time.time()
@@ -83,19 +85,19 @@ def main():
                 shutil.rmtree(model, ignore_errors=True)
                 export_training_views(scene, split, src)
                 model.mkdir(parents=True, exist_ok=True)
-                rc = run_logged([sys.executable, "-W", "ignore", HERE / "_instantsplat_init_geo.py", "-s", src,
+                rc = run_logged([args.is_python, "-W", "ignore", HERE / "_instantsplat_init_geo.py", "-s", src,
                                  "-m", model, "--n_views", n, "--focal_avg", "--co_vis_dsp", "--conf_aware_ranking",
                                  "--ckpt_path", ckpt],
                                 isdir, log)
                 if rc != 0:
                     raise RuntimeError(f"InstantSplat init_geo failed (exit {rc}); see {log}")
                 t_geo = time.time() - t_run
-                rc = run_logged([sys.executable, "train.py", "-s", src, "-m", model, "-r", 1, "--n_views", n,
+                rc = run_logged([args.is_python, "train.py", "-s", src, "-m", model, "-r", 1, "--n_views", n,
                                  "--iterations", args.iterations, "--pp_optimizer", "--optim_pose"], isdir, log)
                 if rc != 0:
                     raise RuntimeError(f"InstantSplat train.py failed (exit {rc}); see {log}")
                 print(f"    InstantSplat took {(time.time() - t_run) / 60:.1f} min (geometry {t_geo / 60:.1f})", flush=True)
-            res = score_instantsplat(scene, split, src, model, out, cfg)
+            res = score_instantsplat(scene, split, src, model, out, cfg, iterations=args.iterations)
             m = res["metrics"]
             print(f"    PSNR {m['psnr']:.2f} (before test-pose refinement {m.get('psnr_before_refine', float('nan')):.2f}), "
                   f"train rot err {res['diagnostics']['train_pose_error']['rot_err_deg_mean']:.2f} deg, "

@@ -105,7 +105,7 @@ class ExperimentConfig:
     n_random_points: int = 10_000
     init_conf_q: float = 0.3
     sfm_min_views: int = 2
-    mv_model: str = "vggt"  # vggt | da3: multi-view model behind init=prior with COLMAP poses (pose_source=da3 forces da3)
+    mv_model: str = "vggt"  # vggt | da3 | mast3r: multi-view model behind init=prior with COLMAP poses (pose_source=da3 forces da3)
     # controlled pose perturbation (COLMAP poses only): known errors added to the training cameras,
     # which are then handled exactly like estimated poses (test cameras mapped through the same Sim(3))
     pose_noise_rot_deg: float = 0.0
@@ -170,7 +170,7 @@ class Views:
 MULTIVIEW_PRIORS = ("vggt", "vggt_conf")
 DEPTH_PRIORS = ("none", "mono", *MULTIVIEW_PRIORS)
 # Multi-view models that can supply honest poses, an initial point cloud and multi-view depth.
-MV_MODELS = ("vggt", "da3")
+MV_MODELS = ("vggt", "da3", "mast3r")
 POSE_SOURCES = ("colmap", *MV_MODELS)
 
 

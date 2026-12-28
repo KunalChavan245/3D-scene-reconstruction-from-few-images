@@ -229,6 +229,12 @@ def build_parts(test: bool) -> dict[str, list[Job]]:
                     + grid("views48", v48, pose="vggt", over=dict(split_eval=True))
                     + grid("views48", v48, pose="vggt", over=dict(optimize_train_poses=True))
                     + grid("views48", v48, pose="colmap", init="prior", over=dict(optimize_train_poses=True)))
+    # a third pose estimator from the pairwise-matching family (added 2026-12-28): MASt3R global alignment on
+    # the training views (priors from estimate_vggt.py --model mast3r, see scripts/queue3_iccv.sh), the same
+    # two cells as the DA3 check: its poses + its points, and COLMAP poses + the same MASt3R points
+    m3 = [("llff", 3), ("llff", 9), ("mipnerf360", 12), ("mipnerf360", 24)]
+    P["mast3r"] = (grid("mast3r", m3, pose="mast3r")
+                   + grid("mast3r", m3, pose="colmap", init="prior", over=dict(mv_model="mast3r")))
     P["anysplat_white"] = [replace(j, part="anysplat_white", background="white") for j in P["anysplat"]]
     P["geometry"] = []
     key = [("llff", 3), ("llff", 9), ("mipnerf360", 12), ("mipnerf360", 24)]
@@ -240,7 +246,8 @@ def build_parts(test: bool) -> dict[str, list[Job]]:
 
 
 ORDER = ["audit", "noise", "dtu", "conf", "recipe", "fsgs", "anysplat", "anysplat_white", "geometry", "corr", "seeds", "why", "matched",
-         "seeds_dtu_matched", "seeds_dtu_fixed", "lambda360", "views48"]
+         "seeds_dtu_matched", "seeds_dtu_fixed", "lambda360", "views48",
+         "mast3r"]
 
 
 class Driver:

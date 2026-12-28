@@ -34,8 +34,9 @@ from .geometry import align_cameras_sim3, apply_sim3_to_c2w, invert_se3, pose_er
 RUN_PREFIX = "pose-instantsplat_prior-none"
 
 
-def run_name(n_views: int, seed: int = 0) -> str:
-    return f"{RUN_PREFIX}_{n_views}v_seed{seed}"
+def run_name(n_views: int, seed: int = 0, iterations: int = 1000) -> str:
+    """1,000 iterations (the paper's default, used in the reviewer runs) keeps the old name; others add ``_it<n>``."""
+    return f"{RUN_PREFIX}_{n_views}v_seed{seed}" + ("" if iterations == 1000 else f"_it{iterations}")
 
 
 def export_training_views(scene: SceneData, split: dict, folder: str | Path) -> list[str]:
@@ -144,7 +145,8 @@ def read_training_cameras(source_dir: str | Path, model_dir: str | Path, n_views
 
 
 def score_instantsplat(scene: SceneData, split: dict, source_dir: str | Path, model_dir: str | Path,
-                       out_dir: str | Path | None, cfg=None, iteration: int | None = None) -> dict:
+                       out_dir: str | Path | None, cfg=None, iteration: int | None = None,
+                       iterations: int = 1000) -> dict:
     """Score a finished InstantSplat run with our test protocol and write ``results.json``."""
     from dataclasses import asdict, replace
 
@@ -180,7 +182,7 @@ def score_instantsplat(scene: SceneData, split: dict, source_dir: str | Path, mo
         "instantsplat_iteration": iteration,
     }
     result = {
-        "scene": scene.name, "run": run_name(n, cfg.seed), "config": asdict(cfg),
+        "scene": scene.name, "run": run_name(n, cfg.seed, iterations), "config": asdict(cfg),
         "train_views": [scene.names[i] for i in tr], "test_views": test.names,
         "resolution": [scene.width, scene.height], "diagnostics": diag,
         "stats": {"n_gaussians": int(params["means"].shape[0])},

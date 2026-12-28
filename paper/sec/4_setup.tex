@@ -5,6 +5,7 @@
 \emph{LLFF}~\cite{mildenhall2019llff}: eight forward-facing scenes at 1/8 resolution ($504\times378$), 3, 6 and 9 training views; the raw downsampled images are used as pinhole images, as in the published protocol.
 \emph{Mip-NeRF 360}~\cite{barron2022mipnerf360}: the seven public scenes (bicycle, bonsai, counter, garden, kitchen, room, stump) at 1/8 resolution, undistorted and cropped to the valid region, 12 and 24 training views and 16 to 39 test views per scene.
 We use more views on Mip-NeRF 360 because 3 views of a 360° capture barely overlap.
+\emph{DTU}~\cite{jensen2014dtu}: the 15 scans and the train/test split of RegNeRF~\cite{niemeyer2022regnerf} (3, 6 or 9 training views, 25 test views) at $400\times300$, with the robot-arm calibration as reference poses.
 
 \paragraph{Implementation.}
 All runs use gsplat~\cite{ye2025gsplat} (version 1.5.3) with its default densification strategy: 10k iterations, spherical harmonics up to degree 3, the 3DGS loss $(1-\lambda)\mathcal{L}_1 + \lambda\,\mathcal{L}_{\text{D-SSIM}}$ with $\lambda=0.2$, densification every 100 steps from step 500 to step 5{,}000 (gradient threshold $2\times10^{-4}$), and an opacity reset every 3{,}000 steps.
@@ -19,8 +20,12 @@ All depth losses are added with the same weight $\lambda=0.05$ and use only pixe
   \item \textbf{VGGT depth, confidence-weighted}: the same loss with per-pixel weights from VGGT's confidence, ramping linearly from 0 at the 20th to 1 at the 80th confidence percentile of each image.
 \end{itemize}
 
+\paragraph{Other methods.}
+\emph{FSGS}~\cite{zhu2024fsgs} (official code, its published 10k-iteration settings) receives exactly our training images, cameras and VGGT initial point cloud and is scored by our evaluator.
+\emph{AnySplat}~\cite{jiang2025anysplat}, a feed-forward model that predicts Gaussians and cameras from the training images, is honest by construction; it receives aspect-preserving inputs and is scored with the same camera mapping and test-pose refinement, on its own white background.
+\emph{InstantSplat}~\cite{fan2024instantsplat} is run at its published 1{,}000-iteration setting.
+
 \paragraph{Grid.}
-Each setting (dataset and view count) runs 11 cells: \{COLMAP poses with SfM init, COLMAP poses with VGGT init, VGGT poses\} crossed with the priors (COLMAP with SfM init was run with no prior, mono and confidence-weighted VGGT depth only), plus training-pose refinement at LLFF 3 views and Mip-NeRF 360 12 and 24 views.
-Every cell uses three seeds.
-Two follow-up experiments answer reviewer questions: Depth Anything 3 (\texttt{DA3-GIANT-1.1})~\cite{lin2026depthanything3} as a second honest pose and initialisation source, with its own matched COLMAP control, at 3 and 9 LLFF and 12 and 24 Mip-NeRF 360 views (seed 0, no prior), and a sweep of the depth-loss weight $\lambda\in\{0.0125, 0.05, 0.2, 0.8, 3.2\}$ for the monocular and VGGT depth priors at 3 LLFF views under VGGT poses (three seeds; $0.05$ with seed 0 as a reproduction check).
-In total the results in this paper come from 2{,}011 training runs of our pipeline, about three minutes each on an RTX 4090 at 10k steps, run on rented 8-GPU machines; reruns of overlapping cells in different sessions agree within $0.13$\dB.
+On LLFF and Mip-NeRF 360 each setting runs 11 cells: \{COLMAP poses with SfM init, COLMAP poses with VGGT init, VGGT poses\} crossed with the priors (COLMAP with SfM init only with no prior, mono and confidence-weighted VGGT depth), plus training-pose refinement at LLFF 3 views and Mip-NeRF 360 12 and 24 views, all with three seeds.
+Further experiments, all at seed 0 unless stated, with settings and rejection criteria fixed in the repository before they ran: Depth Anything 3 (\texttt{DA3-GIANT-1.1})~\cite{lin2026depthanything3} as a second honest source with its own matched control; a depth-loss weight sweep $\lambda\in\{0.0125,\dots,3.2\}$ at 3 LLFF views (three seeds); the split-image audit and the matched controls retrained at every setting (three seeds at LLFF 3/9 and Mip-NeRF 360 12/24); the pose perturbations at every LLFF and Mip-NeRF 360 setting; DTU with both pose sources, training-pose refinement and the monocular prior; inverted and shuffled confidence weights; FSGS at LLFF 3/9, Mip-NeRF 360 12/24 and DTU 3; AnySplat everywhere; and the honest recipe of \cref{sec:baselines}.
+In total the paper uses 3{,}435 training runs of our pipeline, FSGS and AnySplat (2{,}011 in earlier sessions, 1{,}424 in the last), plus 22 InstantSplat runs; retrained cells reproduce the earlier sessions within $0.13$\dB.

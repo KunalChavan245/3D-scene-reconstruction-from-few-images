@@ -2,39 +2,38 @@
 \label{sec:discussion}
 
 \paragraph{Recommendations for reporting.}
-Our results suggest four practices for few-view evaluation:
+Our results suggest five practices for few-view evaluation:
 \begin{enumerate*}[label=(\arabic*)]
   \item state where the poses come from and whether they used test images;
-  \item report results at more than one view count, since conclusions at three views do not transfer;
+  \item report more than one view count, since conclusions at three views do not transfer;
   \item when comparing pose sources, match the initial point cloud, or report its effect separately;
-  \item apply test-pose refinement to every method or to none, and report scores both before and after it.
+  \item apply test-pose refinement to every method or to none, report scores before and after it, and score the refined pose on a held-out part of the test image;
+  \item where ground-truth geometry exists, report it next to image metrics, since the two can disagree.
 \end{enumerate*}
-Our code computes all of these by default.
+Our code computes all of these, and the honest recipe of \cref{sec:baselines} is a baseline for honest-protocol methods to beat.
 
 \paragraph{COLMAP is the reference.}
 Both the pose errors and the test cameras come from full-view COLMAP, which is itself not exact at the $0.1°$ level.
-The cost we report is therefore the cost \emph{under the standard evaluation geometry}.
+The cost we report is therefore the cost \emph{under the standard evaluation geometry}; on DTU, where the reference is the robot-arm calibration, the same trend appears.
 The focal-length check bounds the part of it caused by the test camera at about $0.1$\dB for Mip-NeRF 360 at 24 views, but it was run on one seed and one setting, and it tunes only the focal length and pose, not distortion or principal point.
 
 \paragraph{Remaining limitations.}
 \begin{enumerate*}[label=(\roman*)]
-  \item \emph{Rendering metrics only.} We do not evaluate geometry against ground-truth depth (\eg on DTU), so we cannot say whether the priors that render best also give the most accurate geometry.
-  \item \emph{Two honest pose sources, one seed for the second.} VGGT and Depth Anything 3 agree; the Depth Anything 3 runs use one seed and no depth prior.
-  \item \emph{Baselines.} InstantSplat is the only other method run on our splits, at its published 1{,}000-iteration setting; published methods such as FSGS, DNGaussian and CoR-GS are compared only through their reported COLMAP-protocol numbers (\cref{sec:baselines}).
-  \item \emph{No scene-type conclusions}: that would need region-level labels and more scenes, \eg DTU (\cref{sec:scenes}).
-  \item \emph{One $\lambda$ sweep.} The depth-loss weight was tuned only at 3 LLFF views; elsewhere priors use $\lambda=0.05$, below the best value we found.
+  \item \emph{Why VGGT's errors are cheap is only partly explained}: a shared focal error is, inter-camera agreement in rotation and translation is not, and the pose--geometry test is \pending{: verdict of part ``why''}.
+  \item \emph{Seeds.} The DTU, FSGS, Depth Anything 3, AnySplat and perturbation results use one seed; the seed spread of a scene mean has been at most $0.11$\dB wherever we ran three.
+  \item \emph{Geometry on DTU only}, with high absolute accuracy errors from floaters, so the comparisons are relative.
+  \item \emph{The recipe} was tuned on one setting and is compared with an unmatched leaky baseline.
+  \item \emph{No scene-type conclusions}: that would need region-level labels and more scenes (\cref{sec:scenes}).
 \end{enumerate*}
 
 \paragraph{Scope.}
-We study per-scene 3DGS with simple depth losses, at 10k iterations, on two datasets.
+We study per-scene 3DGS and FSGS at 10k iterations with simple depth losses, and one feed-forward model.
 Training-pose refinement was not run at 6 and 9 LLFF views.
-Why confidence weighting hurts, and why VGGT poses give better SSIM and LPIPS than COLMAP poses at 3 LLFF views even with matched initialisation, remain open.
 
 \section{Conclusion}
 \label{sec:conclusion}
 
-Measured honestly, the price of not knowing the test views' poses in few-view Gaussian splatting is small at three forward-facing views and grows to almost 2\dB at 24 views of a 360° scene, even though the estimated poses do not get worse, and a second estimator shows the same costs.
-Test-pose refinement, initialisation and the number of views each change this number by more than most published improvements, and usually only one is reported.
-Refining the training poses recovers about two thirds of the cost; depth priors help less as views are added.
+Measured honestly, the price of not knowing the test views' poses in few-view Gaussian splatting is close to zero at three views and grows to about 2\dB at 24 views of a 360° scene and at 9 views of a DTU object, in image quality and in geometry, for two pose estimators and two methods, even though the estimated poses do not get worse.
+Test-pose refinement, initialisation, the part of the image that is scored and the choice between image metrics and geometry each change conclusions, and usually none of them is reported.
 
 \paragraph{Acknowledgements.} An AI assistant (Claude, Anthropic) was used to help draft and edit the text of this paper; the author reviewed the content and takes full responsibility for it.

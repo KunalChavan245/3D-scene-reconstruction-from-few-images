@@ -5,7 +5,8 @@
 # 2. pose_consistency.py: neighbour-relative pose errors for VGGT and every noise level
 # 3. DTU geometry (Chamfer) with the official ground truth already downloaded in ~/mc/dtu_gt
 #    (scans 8 and 82 have no official table plane: scored, flagged, kept out of the headline means)
-# 4. a fresh ~/mc/summary.zip (tables, results.json with geometry, pose_consistency/) and
+# 4. visual examples (scripts/make_visuals.py): ~/mc/visuals.zip, panels + short videos, tens of MB
+# 5. a fresh ~/mc/summary.zip (tables, results.json with geometry, pose_consistency/) and
 #    ~/mc/geometry_points.zip (each DTU run's surface points, compressed)
 set -uo pipefail
 export BASE=${BASE:-$HOME/mc}
@@ -34,4 +35,19 @@ with zipfile.ZipFile(base / "geometry_points.zip", "w", zipfile.ZIP_STORED) as z
         z.writestr(str(p.parent.relative_to(base / "runI") / "geometry_points.npz"), buf.getvalue())
 print(f"geometry_points.zip: {len(paths)} runs, {(base / 'geometry_points.zip').stat().st_size / 1e9:.2f} GB")
 PY
-echo "MORNING DONE. Download: scp -P <port> root@frp.gpu.ai:~/mc/summary.zip .   (geometry_points.zip is optional)"
+echo "== visual examples (panels + fly-through videos, GPU)"
+python -m pip install -q imageio-ffmpeg
+NOISE=""; [ -d $BASE/runV/outputs ] && NOISE="--noise-root $BASE/runV"
+python scripts/make_visuals.py --data-root $BASE/repo/data --work-root $BASE/runI --out $BASE/visuals --videos $NOISE > $BASE/logs_iccv/visuals.log 2>&1 \
+  || echo "visuals failed (see $BASE/logs_iccv/visuals.log)"
+python - <<PY
+import zipfile
+from pathlib import Path
+base = Path("$BASE")
+files = [f for f in (base / "visuals").rglob("*") if f.is_file()]
+with zipfile.ZipFile(base / "visuals.zip", "w", zipfile.ZIP_STORED) as z:
+    for f in files:
+        z.write(f, f.relative_to(base))
+print(f"visuals.zip: {len(files)} files, {(base / 'visuals.zip').stat().st_size / 1e6:.0f} MB")
+PY
+echo "MORNING DONE. Download: scp -P <port> root@frp.gpu.ai:~/mc/summary.zip .  and  ~/mc/visuals.zip  (geometry_points.zip is optional)"

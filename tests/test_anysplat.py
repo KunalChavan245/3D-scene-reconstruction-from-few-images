@@ -97,3 +97,25 @@ def test_anysplat_scales_rotations_used_directly_and_eigh_fallback_is_robust():
     bad[5] = float("nan")
     log_s, q = covariance_to_scale_quat(bad)
     assert torch.isfinite(log_s).all() and torch.isfinite(q).all()
+
+
+def test_white_background_reaches_evaluate_renders():
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import fewview3d.experiment as E
+    import run_anysplat
+
+    orig = E.render
+    try:
+        run_anysplat.use_background(torch.ones(1, 3))
+        params = {"means": torch.tensor([[0.0, 0.0, 5.0]]), "scales": torch.full((1, 3), -3.0),
+                  "quats": torch.tensor([[1.0, 0, 0, 0]]), "opacities": torch.tensor([5.0]),
+                  "sh0": torch.zeros(1, 1, 3), "shN": torch.zeros(1, 15, 3)}
+        K = torch.tensor([[[20.0, 0, 16], [0, 20.0, 16], [0, 0, 1]]])
+        rgb, _, _, _ = E.render(params, torch.eye(4)[None], K, 32, 32, sh_degree=0, backend="torch")
+        assert rgb[0, 0, 0].allclose(torch.ones(3), atol=1e-4)  # empty corner is white
+        assert rgb[0, 16, 16].max() < 0.9  # the (dark) Gaussian is still drawn
+    finally:
+        E.render = orig

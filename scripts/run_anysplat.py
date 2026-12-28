@@ -35,6 +35,23 @@ from fewview3d.registry import output_dir, split_dir
 from fewview3d.splits import load_split, split_filename
 
 
+def use_background(bg: torch.Tensor) -> None:
+    """Make evaluate() (test-pose refinement and scoring) render on ``bg`` instead of black."""
+    import fewview3d.experiment as E
+
+    if getattr(E.render, "_bg_wrapped", False):
+        return
+    orig = E.render
+
+    def render_bg(*a, **k):
+        if k.get("background") is None:
+            k["background"] = bg.expand(a[1].shape[0], 3) if len(a) > 1 else bg
+        return orig(*a, **k)
+
+    render_bg._bg_wrapped = True
+    E.render = render_bg
+
+
 def load_model(anysplat_dir: str, device):
     sys.path.insert(0, str(Path(anysplat_dir).resolve()))
     shims = install_shims()
@@ -61,7 +78,10 @@ def self_check(model, gaussians, pose, params, geo, device) -> tuple[float, floa
     K = intr[0, 0].clone()
     K[0] *= w
     K[1] *= h
-    rgb, _, _, _ = render(params, torch.linalg.inv(ext[0, :1]), K[None], w, h, sh_degree=3, backend="gsplat")
+    bg = getattr(model.decoder, "background_color", None)
+    bg = None if bg is None else bg.to(device).view(1, 3)
+    rgb, _, _, _ = render(params, torch.linalg.inv(ext[0, :1]), K[None], w, h, sh_degree=3, backend="gsplat",
+                          background=bg)
     mse = ((rgb[0].clamp(0, 1) - ref) ** 2).mean()
     return float(-10 * torch.log10(mse.clamp(min=1e-12))), float(ref.mean())
 
@@ -75,6 +95,8 @@ def main():
     p.add_argument("--pose-refine-steps", type=int, default=ExperimentConfig.pose_refine_steps)
     p.add_argument("--split-eval", action="store_true")
     p.add_argument("--self-check", action="store_true")
+    p.add_argument("--background", choices=["black", "white"], default="black",
+                   help="render background for scoring; AnySplat itself was trained and renders on white")
     p.add_argument("--device", default="auto")
     p.add_argument("--no-with-lpips", dest="with_lpips", action="store_false")
     p.add_argument("--shard", type=int, default=0)
@@ -83,10 +105,12 @@ def main():
     cfg0 = ExperimentConfig(pose_refine_steps=args.pose_refine_steps, device=args.device, with_lpips=args.with_lpips,
                             split_eval=args.split_eval, save_renders=False)
     device = _device(cfg0)
+    if args.background == "white":
+        use_background(torch.ones(1, 3, device=device))
     jobs = [(name, n) for n in args.views for name in scenes_of(args)][args.shard::args.num_shards]
     model, failures, done, ran = None, [], 0, 0
     for k, (name, n) in enumerate(jobs):
-        out = output_dir(args.work_root, args.dataset, name, run_name(n, mode=args.mode))
+        out = output_dir(args.work_root, args.dataset, name, run_name(n, mode=args.mode, background=args.background))
         if (out / "results.json").exists():
             done += 1
             continue
@@ -103,7 +127,7 @@ def main():
             params = gaussians_to_params(gaussians.means[0], gaussians.covariances[0], gaussians.harmonics[0],
                                          gaussians.opacities[0], scales=gaussians.scales[0],
                                          rotations=gaussians.rotations[0])
-            diag = {"init": "anysplat", "mv_model": "anysplat", "anysplat_mode": args.mode,
+            diag = {"background": args.background, "init": "anysplat", "mv_model": "anysplat", "anysplat_mode": args.mode,
                     "anysplat_input": [geo["w_in"], geo["h_in"]], "n_gaussians_raw": int(params["means"].shape[0])}
             if args.self_check:
                 psnr, mean = self_check(model, gaussians, pose, params, geo, device)
@@ -134,7 +158,7 @@ def main():
             if scene.extra.get("dataset") == "dtu":
                 train_v = _to_views(scene.images[tr], K_tr, invert_se3(est_c2w), [scene.names[i] for i in tr], device)
                 diag["geometry_points"] = save_geometry_points(params, scene, split, train_v, None, cfg, out)
-            result = {"scene": scene.name, "run": run_name(n, mode=args.mode), "method": "anysplat", "config": asdict(cfg),
+            result = {"scene": scene.name, "run": run_name(n, mode=args.mode, background=args.background), "method": "anysplat", "config": asdict(cfg),
                       "train_views": [scene.names[i] for i in tr], "test_views": test.names,
                       "resolution": [scene.width, scene.height], "diagnostics": diag,
                       "stats": {"n_gaussians": int(params["means"].shape[0])}, "metrics": metrics["mean"],

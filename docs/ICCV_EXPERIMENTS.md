@@ -168,6 +168,53 @@ compares with per-scene optimisation.
 - AnySplat's refined − unrefined gap is about 0 while ours is large. Then refinement mostly matters
   for optimised models; say so.
 
+### why: pose-geometry consistency test (added 2026-12-28, after the corr results; fixed before any run) (90 runs)
+
+**Question.** Why do VGGT's real pose errors cost so much less than random errors of the same size? For example,
+at LLFF 9v VGGT costs −0.84 dB, while random rotation 0.3° costs −2.82 dB. And why does the cost grow with views?
+The corr part rejected inter-camera agreement as the main reason for rotation and translation (only a shared
+focal error is nearly free). pose_consistency.py shows that VGGT's neighbour-relative errors are as large
+as costly random noise.
+
+**Hypothesis (pose-geometry consistency).** VGGT's poses and its point-cloud init come from one network and
+agree with each other. In the noise part, the init stays aligned to the exact cameras while the training
+cameras are perturbed, so every camera disagrees with the geometry it starts from. The cost of a pose error
+depends mostly on that disagreement, not on the error itself.
+
+**Cells** (COLMAP poses + VGGT init, seed 0; `init_through=train` unprojects each view's VGGT depth, in
+COLMAP units, through that view's training camera, noisy or exact):
+- LLFF 9v and 360 24v: exact, rotation 0.3°, translation 3 %, all with the init through the training cameras.
+- LLFF 3v and 360 12v: exact and rotation 0.3°, the same.
+- Reverse case, LLFF 9v and 360 24v: VGGT poses with VGGT depth unprojected through the exact COLMAP cameras
+  (moved into VGGT's frame), `init_through=colmap`.
+- Every Δ is paired by scene and seed against its own control. The fixed-init numbers come from the noise
+  part (same perturbation seed). Table: "Why do VGGT's pose errors cost less?" in RESULTS.md.
+
+**Predictions and what rejects the hypothesis.**
+1. Main test, at 9v and 24v, rot 0.3° and trans 3 %: the noise cost with the init through the noisy cameras
+   is at most half the cost with the init aligned to the exact poses, in at least 3 of these 4 cells.
+   - Rejected if it is at least 0.75 of the fixed-init cost in at least 3 of 4.
+   - In between: partial support, reported as such.
+2. Reverse case: VGGT poses with an init that agrees with the exact cameras are at least 0.3 dB worse than
+   with VGGT's own init, at both 9v and 24v. Rejected if the difference is under 0.15 dB, or the reverse init
+   is better.
+3. View count: if 1 holds, the benefit of a consistent init (fixed-init cost minus consistent-init cost, rot
+   0.3°) is larger at 9v/24v than at 3v/12v. This only tests whether the hypothesis also explains the growth
+   with views.
+4. Control: exact poses with the init through the exact cameras vs the usual init. The two inits are not the
+   same cloud (VGGT depth through COLMAP intrinsics), so all Δs use their own control. If the control
+   differs by more than 0.5 dB, the inits differ in quality, which is a confound to report.
+
+**Counts against us.** Prediction 1 rejected: then consistency is not the explanation either, and the paper
+says the cause is open (the noise experiments still show that VGGT's error is not just a random error of
+its size).
+
+### matched: comparisons the claims need (added 2026-12-28) (45 runs)
+
+DTU 3/6/9 reference poses + VGGT init + training-pose refinement. "VGGT + training-pose refinement beats
+the reference poses" was compared only with unrefined reference poses. Geometry is scored for these runs
+too.
+
 ### geometry (CPU)
 
 Chamfer for every DTU run. This needs the DTU ground truth, fetched in the background during setup

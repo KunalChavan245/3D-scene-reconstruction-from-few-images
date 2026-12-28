@@ -39,11 +39,16 @@ def refine_camera_pose(
     backend: str = "auto",
     lambda_dssim: float = 0.2,
     refine_focal: bool = False,
+    pixel_mask: torch.Tensor | None = None,
 ) -> tuple[torch.Tensor, dict]:
     """Optimise one camera (4x4 ``w2c``) against ``target`` (H, W, 3). Returns the best pose found.
 
     With ``refine_focal`` the returned info also holds ``focal_scale`` (best focal / given
     focal) and ``K`` (the best intrinsics); render with that ``K``.
+
+    ``pixel_mask`` (H, W) restricts the loss to those pixels (render and target are both zeroed
+    elsewhere, so nothing outside the mask reaches the optimiser). The split-image audit uses it
+    to refine on one half of a test image and score the other half.
     """
     frozen = {k: v.detach() for k, v in params.items()}
     H, W = target.shape[:2]
@@ -66,7 +71,11 @@ def refine_camera_pose(
             view, Kc = pose, K
         rgb, _, _, _ = render(frozen, view[None], (K_fixed if refine_focal else K)[None], W, H,
                               sh_degree=sh_degree, backend=backend)
-        loss = photometric_loss(rgb, target[None], lambda_dssim)
+        if pixel_mask is not None:
+            m = pixel_mask[None, ..., None].to(rgb.dtype)
+            loss = photometric_loss(rgb * m, target[None] * m, lambda_dssim)
+        else:
+            loss = photometric_loss(rgb, target[None], lambda_dssim)
         value = loss.item()
         if first_loss is None:
             first_loss = value

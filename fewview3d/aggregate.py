@@ -40,6 +40,18 @@ def collect(outputs_root: str | Path) -> list[dict]:
         row["pose_rot_err_deg"] = err["rot_err_deg_mean"] if err else None
         row["pose_centre_err"] = err["rel_centre_err_mean"] if err else None
         row["focal_rel_error"] = res["diagnostics"].get("focal_rel_error")
+        row["noise_rot"] = cfg.get("pose_noise_rot_deg", 0.0)
+        row["noise_trans"] = cfg.get("pose_noise_trans", 0.0)
+        row["noise_focal"] = cfg.get("pose_noise_focal", 0.0)
+        row["method"] = res.get("method", "ours")
+        geo = res.get("geometry") or {}
+        row["chamfer"] = geo.get("chamfer")
+        row["accuracy"] = geo.get("accuracy")
+        row["completeness"] = geo.get("completeness")
+        row["psnr_full"] = res["metrics"].get("psnr_full")
+        for k in ("heldout", "seen", "none"):
+            for m in METRICS:
+                row[f"{m}_split_{k}"] = res["metrics"].get(f"{m}_split_{k}")
         after = res["diagnostics"].get("train_pose_error_after_opt")
         row["pose_rot_err_after_deg"] = after["rot_err_deg_mean"] if after else None
         row["pose_centre_err_after"] = after["rel_centre_err_mean"] if after else None
@@ -105,8 +117,8 @@ def scene_means(rows: list[dict], metric: str = "psnr") -> dict:
             for k, v in group(rows, ("dataset", "n_views", "pose", "prior", "scene")).items()}
 
 
-HONEST_MODELS = ("vggt", "da3", "instantsplat")  # honest pose sources (InstantSplat: a published baseline)
-MODEL_LABELS = {"vggt": "VGGT", "da3": "DA3", "instantsplat": "InstantSplat"}
+HONEST_MODELS = ("vggt", "da3", "instantsplat", "anysplat")  # honest pose sources (InstantSplat, AnySplat: published baselines)
+MODEL_LABELS = {"vggt": "VGGT", "da3": "DA3", "instantsplat": "InstantSplat", "anysplat": "AnySplat"}
 
 
 def _honest_models(rows) -> list[str]:
@@ -346,6 +358,199 @@ def training_pose_table(all_rows: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def perturbation_table(all_rows: list[dict]) -> str:
+    """Controlled pose perturbation: COLMAP poses + VGGT init with known training-pose errors.
+
+    Every perturbed setting is compared with the unperturbed control (``init-prior``) on the scenes
+    where both exist. The honest VGGT row (no perturbation; its error is whatever VGGT made) is shown
+    for reference, so a reader can see which known error size reproduces the honest-pose cost.
+    Rotation and centre errors are measured after Sim(3) alignment, like the honest poses' errors.
+    """
+    lines = ["| Dataset | Views | Training poses | Rotation error (deg) | Centre error | Focal error | "
+             "PSNR, test poses refined | Δ vs exact poses | PSNR, not refined | Δ vs exact poses | Scenes |",
+             "|---|---|---|---|---|---|---|---|---|---|---|"]
+
+    def unrefined(r):
+        return r["psnr_before_refine"] if r["pose_refined"] else r["psnr"]
+
+    rows = [r for r in all_rows if r["prior"] == "none"]
+    for d, n in sorted({(r["dataset"], r["n_views"]) for r in rows if "noise-" in (r["tag"] or "")}):
+        sel = [r for r in rows if (r["dataset"], r["n_views"]) == (d, n)]
+        base = group([r for r in sel if r["pose"] == "colmap" and r["tag"] == "init-prior"], ("scene",))
+        if not base:
+            continue
+        variants = []
+        for tag in sorted({r["tag"] for r in sel if r["pose"] == "colmap" and "noise-" in r["tag"]},
+                          key=lambda t: (("poseopt" in t), t)):
+            label = tag.replace("init-prior_", "").replace("noise-", "noise ").replace("_poseopt", ", refined during training")
+            variants.append((label, group([r for r in sel if r["pose"] == "colmap" and r["tag"] == tag], ("scene",)), True))
+        honest = group([r for r in sel if r["pose"] == "vggt" and r["tag"] == ""], ("scene",))
+        if honest:
+            variants.append(("honest VGGT poses (reference)", honest, False))
+        b_ref = {s: _avg([r["psnr"] for r in g]) for (s,), g in base.items()}
+        b_raw = {s: _avg([unrefined(r) for r in g]) for (s,), g in base.items()}
+        lines.append(f"| {d} | {n} | exact (COLMAP) | 0.00 | 0.000 | 0.000 | {_fmt(_avg(b_ref.values()))} | — "
+                     f"| {_fmt(_avg(b_raw.values()))} | — | {len(base)} |")
+        for label, g, _ in variants:
+            common = [s for (s,) in g if (s,) in base]
+            if not common:
+                continue
+            ref = _avg([_avg([r["psnr"] for r in g[(s,)]]) for s in common])
+            raw = _avg([_avg([unrefined(r) for r in g[(s,)]]) for s in common])
+            ref0 = _avg([b_ref[s] for s in common])
+            raw0 = _avg([b_raw[s] for s in common])
+            key_r = "pose_rot_err_after_deg" if "refined during" in label else "pose_rot_err_deg"
+            key_c = "pose_centre_err_after" if "refined during" in label else "pose_centre_err"
+            rot = _avg([_avg([r[key_r] for r in g[(s,)]]) for s in common])
+            cen = _avg([_avg([r[key_c] for r in g[(s,)]]) for s in common])
+            foc = _avg([_avg([r["focal_rel_error"] for r in g[(s,)]]) for s in common])
+            f = lambda v, k=2: "—" if v is None else f"{v:.{k}f}"  # noqa: E731
+            lines.append(f"| {d} | {n} | {label} | {f(rot)} | {f(cen, 3)} | {f(foc, 3)} | {_fmt(ref)} | {ref - ref0:+.2f} "
+                         f"| {_fmt(raw)} | {raw - raw0:+.2f} | {len(common)} |")
+    return "\n".join(lines)
+
+
+def setting_label(r: dict) -> str:
+    """Human-readable run setting: method, pose source, prior and tag."""
+    pose = {"colmap": "reference poses", "vggt": "VGGT poses", "da3": "DA3 poses"}.get(r["pose"], r["pose"])
+    tag = (r.get("tag") or "").replace("init-prior", "VGGT init").replace("_", ", ")
+    tag = tag.replace("poseopt", "train-pose refinement").replace("method-", "method ")
+    parts = [pose, f"prior {r['prior']}"] + ([tag] if tag else [])
+    return ", ".join(parts)
+
+
+def geometry_table(all_rows: list[dict]) -> str:
+    """DTU: masked image metrics next to the Chamfer distance, so the two rankings can be compared.
+
+    One row per (views, setting); means over the scans that have both numbers. Lower Chamfer is better.
+    """
+    lines = ["| Views | Setting | PSNR (masked) ↑ | SSIM ↑ | LPIPS ↓ | PSNR (full image) | Accuracy (mm) ↓ "
+             "| Completeness (mm) ↓ | Chamfer (mm) ↓ | Scans |",
+             "|---|---|---|---|---|---|---|---|---|---|"]
+    rows = [r for r in all_rows if r["dataset"] == "dtu"]
+    for (n, label), grp in sorted(group([{**r, "label": setting_label(r)} for r in rows], ("n_views", "label")).items()):
+        f = lambda k, d=2: _fmt(_avg([r[k] for r in grp]), digits=d)  # noqa: E731
+        scored = [r for r in grp if r["chamfer"] is not None]
+        g = lambda k: _fmt(_avg([r[k] for r in scored])) if scored else "n/a"  # noqa: E731
+        lines.append(f"| {n} | {label} | {f('psnr')} | {f('ssim', 3)} | {f('lpips', 3)} | {f('psnr_full')} | "
+                     f"{g('accuracy')} | {g('completeness')} | {g('chamfer')} | {len({r['scene'] for r in grp})} |")
+    return "\n".join(lines)
+
+
+def method_table(all_rows: list[dict]) -> str:
+    """Other reconstruction methods (tag ``method-<name>``) next to our pipeline, per pose source.
+
+    Each method is compared with our run that shares pose source, initialisation and view count
+    (COLMAP poses: the ``init-prior`` control; VGGT poses: the plain honest run), on common scenes.
+    The honest-pose gap is reference/COLMAP minus VGGT for the same method.
+    """
+    lines = ["| Dataset | Views | Method | PSNR COLMAP poses | PSNR VGGT poses | Honest-pose gap | "
+             "PSNR COLMAP, not refined | PSNR VGGT, not refined | Gap, not refined | Scenes |",
+             "|---|---|---|---|---|---|---|---|---|---|"]
+
+    def unrefined(r):
+        return r["psnr_before_refine"] if r["pose_refined"] else r["psnr"]
+
+    rows = [r for r in all_rows if r["prior"] == "none"]
+    methods = sorted({r["tag"].split("method-", 1)[1].split("_")[0] for r in rows if "method-" in (r["tag"] or "")})
+    for d, n in sorted({(r["dataset"], r["n_views"]) for r in rows if "method-" in (r["tag"] or "")}):
+        for m in ["ours"] + methods:
+            if m == "ours":
+                col = [r for r in rows if (r["dataset"], r["n_views"], r["pose"], r["tag"]) == (d, n, "colmap", "init-prior")]
+                vg = [r for r in rows if (r["dataset"], r["n_views"], r["pose"], r["tag"]) == (d, n, "vggt", "")]
+            else:
+                col = [r for r in rows if (r["dataset"], r["n_views"], r["pose"]) == (d, n, "colmap")
+                       and r["tag"] in (f"init-prior_method-{m}", f"method-{m}")]
+                vg = [r for r in rows if (r["dataset"], r["n_views"], r["pose"], r["tag"]) == (d, n, "vggt", f"method-{m}")]
+            gc, gv = group(col, ("scene",)), group(vg, ("scene",))
+            common = sorted(set(gc) & set(gv))
+            if not common:
+                continue
+            a = _avg([_avg([r["psnr"] for r in gc[s]]) for s in common])
+            b = _avg([_avg([r["psnr"] for r in gv[s]]) for s in common])
+            a0 = _avg([_avg([unrefined(r) for r in gc[s]]) for s in common])
+            b0 = _avg([_avg([unrefined(r) for r in gv[s]]) for s in common])
+            name = "ours (3DGS, gsplat)" if m == "ours" else m.upper()
+            lines.append(f"| {d} | {n} | {name} | {_fmt(a)} | {_fmt(b)} | {a - b:+.2f} | {_fmt(a0)} | {_fmt(b0)} "
+                         f"| {a0 - b0:+.2f} | {len(common)} |")
+    return "\n".join(lines)
+
+
+def split_audit_table(all_rows: list[dict]) -> str:
+    """Split-image audit of test-pose refinement (see experiment.split_image_audit).
+
+    Per setting: the score of a test half when the camera was refined on the whole image (seen, the
+    standard protocol), on the other half only (held-out), or not refined (none). "Inflation" =
+    seen - held-out: how much of the refined score comes from fitting the scored pixels themselves.
+    """
+    lines = ["| Dataset | Views | Setting | PSNR seen | PSNR held-out | PSNR none | Inflation (dB) | "
+             "Refinement gain kept | SSIM seen | SSIM held-out | Scenes |",
+             "|---|---|---|---|---|---|---|---|---|---|---|"]
+    rows = [{**r, "label": setting_label(r)} for r in all_rows if r.get("psnr_split_heldout") is not None]
+    for (d, n, label), grp in sorted(group(rows, ("dataset", "n_views", "label")).items()):
+        seen, held, none = (_avg([r[f"psnr_split_{k}"] for r in grp]) for k in ("seen", "heldout", "none"))
+        kept = (held - none) / (seen - none) if seen - none > 1e-6 else float("nan")
+        lines.append(f"| {d} | {n} | {label} | {seen:.2f} | {held:.2f} | {none:.2f} | {seen - held:+.2f} | "
+                     f"{kept:.0%} | {_fmt(_avg([r['ssim_split_seen'] for r in grp]), digits=3)} | "
+                     f"{_fmt(_avg([r['ssim_split_heldout'] for r in grp]), digits=3)} | {len({r['scene'] for r in grp})} |")
+    return "\n".join(lines)
+
+
+def confidence_control_table(all_rows: list[dict]) -> str:
+    """Confidence-weighting diagnostic: the VGGT depth loss with confidence weights, the same weights
+    inverted or spatially shuffled (same mean / same values), and no weights, on common scenes."""
+    lines = ["| Dataset | Views | Poses | Depth-loss weights | PSNR ↑ | SSIM ↑ | LPIPS ↓ | Δ PSNR vs unweighted | Scenes | Seeds |",
+             "|---|---|---|---|---|---|---|---|---|---|"]
+    variants = [("unweighted (vggt)", "vggt", ""), ("confidence (vggt_conf)", "vggt_conf", ""),
+                ("confidence inverted", "vggt_conf", "conf-soft_inverted"),
+                ("confidence shuffled", "vggt_conf", "conf-soft_shuffled")]
+    for d, n, pose in sorted({(r["dataset"], r["n_views"], r["pose"]) for r in all_rows if "conf-soft" in (r["tag"] or "")}):
+        base_tag = "init-prior" if pose == "colmap" else ""
+        sel = {}
+        for label, prior, tag in variants:
+            full = "_".join(t for t in (base_tag, tag) if t)
+            sel[label] = group([r for r in all_rows if (r["dataset"], r["n_views"], r["pose"], r["prior"], r["tag"])
+                                == (d, n, pose, prior, full)], ("scene",))
+        common = set.intersection(*(set(g) for g in sel.values())) if all(sel.values()) else set()
+        if not common:
+            continue
+        base = _avg([_avg([r["psnr"] for r in sel[variants[0][0]][s]]) for s in common])
+        for label, _, _ in variants:
+            g = [r for s in common for r in sel[label][s]]
+            cells = [_fmt(*seed_mean_std(g, m)[:2], digits=2 if m == "psnr" else 3) for m in METRICS]
+            mean = _avg([_avg([r["psnr"] for r in sel[label][s]]) for s in common])
+            lines.append(f"| {d} | {n} | {pose} | {label} | " + " | ".join(cells)
+                         + f" | {mean - base:+.2f} | {len(common)} | {seed_mean_std(g, 'psnr')[2]} |")
+    return "\n".join(lines)
+
+
+def recipe_table(all_rows: list[dict]) -> str:
+    """The honest baseline recipe (tag ``recipe``-style runs: VGGT poses + VGGT init + training-pose
+    refinement + unweighted VGGT depth at a fixed weight) against plain honest and leaky runs."""
+    lines = ["| Dataset | Views | Setting | PSNR ↑ | SSIM ↑ | LPIPS ↓ | PSNR not refined | Scenes | Seeds |",
+             "|---|---|---|---|---|---|---|---|---|"]
+
+    def unrefined(r):
+        return r["psnr_before_refine"] if r["pose_refined"] else r["psnr"]
+
+    recipe = [r for r in all_rows if r["pose"] == "vggt" and r["prior"] == "vggt" and "poseopt" in (r["tag"] or "")
+              and "ld" in (r["tag"] or "")]
+    for d, n in sorted({(r["dataset"], r["n_views"]) for r in recipe}):
+        scenes = {r["scene"] for r in recipe if (r["dataset"], r["n_views"]) == (d, n)}
+        cand = [("honest recipe (VGGT poses+init, train-pose refinement, VGGT depth)", recipe),
+                ("honest plain (VGGT poses+init)", [r for r in all_rows if r["pose"] == "vggt" and r["prior"] == "none" and r["tag"] == ""]),
+                ("leaky (COLMAP/reference poses, VGGT init)", [r for r in all_rows if r["pose"] == "colmap" and r["prior"] == "none" and r["tag"] == "init-prior"]),
+                ("leaky (COLMAP poses, SfM init)", [r for r in all_rows if r["pose"] == "colmap" and r["prior"] == "none" and r["tag"] == ""])]
+        for label, pool in cand:
+            g = [r for r in pool if (r["dataset"], r["n_views"]) == (d, n) and r["scene"] in scenes]
+            if not g:
+                continue
+            cells = [_fmt(*seed_mean_std(g, m)[:2], digits=2 if m == "psnr" else 3) for m in METRICS]
+            lines.append(f"| {d} | {n} | {label} | " + " | ".join(cells) + f" | {_fmt(_avg([unrefined(r) for r in g]))} "
+                         f"| {len({r['scene'] for r in g})} | {seed_mean_std(g, 'psnr')[2]} |")
+    return "\n".join(lines)
+
+
 def report(rows: list[dict]) -> str:
     all_rows = rows
     rows = [r for r in rows if not r.get("tag")]  # ablation runs are tabulated separately
@@ -358,6 +563,12 @@ def report(rows: list[dict]) -> str:
         matched_init_prior_table(all_rows),
         "## Refining the training poses during optimisation", training_pose_table(all_rows),
         "## Depth-prior weight (λ_depth) ablation", depth_weight_table(all_rows),
+        "## Controlled pose perturbation (COLMAP poses + VGGT init, known training-pose errors)", perturbation_table(all_rows),
+        "## Other reconstruction methods under both pose sources", method_table(all_rows),
+        "## Split-image audit of test-pose refinement", split_audit_table(all_rows),
+        "## Confidence-weighting diagnostic (inverted / shuffled weights at the same mean)", confidence_control_table(all_rows),
+        "## Honest baseline recipe (settings fixed before the run)", recipe_table(all_rows),
+        "## DTU: image quality and geometry (reference poses = robot-arm calibration)", geometry_table(all_rows),
         "## Where does a prior help or hurt? (by scene type)", scene_type_table(rows),
         "## Per-scene gain of each prior", per_scene_table(rows),
         "## Honest pose accuracy (estimated training poses vs full-view COLMAP)", pose_error_table(rows),

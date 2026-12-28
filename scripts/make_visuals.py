@@ -110,7 +110,7 @@ def render_tile(work: Path, ds: str, scene: str, run: str, stem: str, label: str
     d = work / "outputs" / ds / scene / run / "renders"
     if r is None or not (d / f"{stem}.png").exists():
         return tile(None, f"{label}: missing"), tile(None, ""), None
-    psnr = next((x["psnr"] for x in r["metrics"]["per_image"] if Path(x["name"]).stem == stem), None)
+    psnr = next((x["psnr"] for x in r.get("per_image", []) if Path(x["name"]).stem == stem), None)
     img = np.asarray(Image.open(d / f"{stem}.png").convert("RGB"))
     dep = d / f"{stem}_depth.npy"
     lab = f"{label}  {psnr:.2f} dB" if psnr is not None else label

@@ -95,6 +95,8 @@ say "install OK (\$$(spent) of \$$BUDGET used)"
 
 # ---------------------------------------------------------------- 2. splits + smoke test
 say "== 2/5 splits (LLFF 3v, 360 12/24v) and smoke test (fern 3v, 100 iterations)"
+# scoring (main venv) reads InstantSplat's .ply files; the rerun's environment does not have plyfile
+python -m pip install -q plyfile || say "pip install plyfile into the main venv failed"
 python scripts/make_splits.py --data-root "$D" --work-root "$W" --dataset llff --views 3 >> "$LOGD/prep.log" 2>&1
 python scripts/make_splits.py --data-root "$D" --work-root "$W" --dataset mipnerf360 --views 12 24 >> "$LOGD/prep.log" 2>&1
 python - "$W" <<'PY' || stop "splits missing (see above)"

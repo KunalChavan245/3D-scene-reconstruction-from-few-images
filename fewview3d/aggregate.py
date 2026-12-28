@@ -48,6 +48,7 @@ def collect(outputs_root: str | Path) -> list[dict]:
         row["chamfer"] = geo.get("chamfer")
         row["accuracy"] = geo.get("accuracy")
         row["completeness"] = geo.get("completeness")
+        row["geo_plane"] = geo.get("plane", True)
         row["psnr_full"] = res["metrics"].get("psnr_full")
         for k in ("heldout", "seen", "none"):
             for m in METRICS:
@@ -423,17 +424,20 @@ def geometry_table(all_rows: list[dict]) -> str:
     """DTU: masked image metrics next to the Chamfer distance, so the two rankings can be compared.
 
     One row per (views, setting); means over the scans that have both numbers. Lower Chamfer is better.
+    Geometry means use only scans with the official table plane (13 of 15: the official data has none for
+    scans 8 and 82); their plane-free scores stay in results.json. "Geo scans" counts the scans averaged.
     """
     lines = ["| Views | Setting | PSNR (masked) ↑ | SSIM ↑ | LPIPS ↓ | PSNR (full image) | Accuracy (mm) ↓ "
-             "| Completeness (mm) ↓ | Chamfer (mm) ↓ | Scans |",
-             "|---|---|---|---|---|---|---|---|---|---|"]
+             "| Completeness (mm) ↓ | Chamfer (mm) ↓ | Scans | Geo scans |",
+             "|---|---|---|---|---|---|---|---|---|---|---|"]
     rows = [r for r in all_rows if r["dataset"] == "dtu"]
     for (n, label), grp in sorted(group([{**r, "label": setting_label(r)} for r in rows], ("n_views", "label")).items()):
         f = lambda k, d=2: _fmt(_avg([r[k] for r in grp]), digits=d)  # noqa: E731
-        scored = [r for r in grp if r["chamfer"] is not None]
+        scored = [r for r in grp if r["chamfer"] is not None and r.get("geo_plane", True)]
         g = lambda k: _fmt(_avg([r[k] for r in scored])) if scored else "n/a"  # noqa: E731
         lines.append(f"| {n} | {label} | {f('psnr')} | {f('ssim', 3)} | {f('lpips', 3)} | {f('psnr_full')} | "
-                     f"{g('accuracy')} | {g('completeness')} | {g('chamfer')} | {len({r['scene'] for r in grp})} |")
+                     f"{g('accuracy')} | {g('completeness')} | {g('chamfer')} | {len({r['scene'] for r in grp})} "
+                     f"| {len({r['scene'] for r in scored})} |")
     return "\n".join(lines)
 
 

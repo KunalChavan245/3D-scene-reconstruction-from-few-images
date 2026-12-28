@@ -85,6 +85,8 @@ def fetch_gt(gt_out: Path, scans: list[str]) -> None:
             with RemoteZip(url) as z:
                 members = {Path(i.filename).name: i.filename for i in z.infolist() if not i.filename.endswith("/")}
                 for b in todo:
+                    if b not in members:
+                        continue
                     t0 = time.time()
                     with z.open(members[b]) as src, open(gt_out / (b + ".part"), "wb") as dst:
                         shutil.copyfileobj(src, dst, 1 << 20)
@@ -104,6 +106,10 @@ def fetch_gt(gt_out: Path, scans: list[str]) -> None:
                         shutil.copyfileobj(src, dst, 1 << 20)
         local.unlink()
     missing = [b for bs in gt_wanted(scans).values() for b in bs if not (gt_out / b).exists()]
+    planes = [b for b in missing if b.startswith("Plane")]
+    if planes:  # the official SampleSet has no table plane for some scans (8 and 82); they are scored, flagged
+        print(f"note: no table plane in the official data for {planes}; those scans are scored without it")
+    missing = [b for b in missing if not b.startswith("Plane")]
     if missing:
         raise SystemExit(f"missing GT files: {missing[:5]}")
     print(f"DTU ground truth ready in {gt_out}")

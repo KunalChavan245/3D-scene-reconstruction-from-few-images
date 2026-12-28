@@ -540,9 +540,10 @@ def split_audit_table(all_rows: list[dict]) -> str:
     rows = [{**r, "label": setting_label(r)} for r in all_rows if r.get("psnr_split_heldout") is not None]
     for (d, n, label), grp in sorted(group(rows, ("dataset", "n_views", "label")).items()):
         seen, held, none = (_avg([r[f"psnr_split_{k}"] for r in grp]) for k in ("seen", "heldout", "none"))
-        kept = (held - none) / (seen - none) if seen - none > 1e-6 else float("nan")
+        # a share of the gain only means something when refinement gained something (0.25 dB floor)
+        kept = (held - none) / (seen - none) if seen - none > 0.25 else None
         lines.append(f"| {d} | {n} | {label} | {seen:.2f} | {held:.2f} | {none:.2f} | {seen - held:+.2f} | "
-                     f"{kept:.0%} | {_fmt(_avg([r['ssim_split_seen'] for r in grp]), digits=3)} | "
+                     f"{'n/a (gain < 0.25 dB)' if kept is None else f'{kept:.0%}'} | {_fmt(_avg([r['ssim_split_seen'] for r in grp]), digits=3)} | "
                      f"{_fmt(_avg([r['ssim_split_heldout'] for r in grp]), digits=3)} | {len({r['scene'] for r in grp})} |")
     return "\n".join(lines)
 

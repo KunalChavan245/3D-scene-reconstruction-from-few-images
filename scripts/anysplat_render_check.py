@@ -30,6 +30,6 @@ for scene_name in ["fern", "room"]:
                 res[f"ours deg{deg} {bgname}"] = psnr(rgb[0])
         feats = g.harmonics[0].permute(0, 2, 1).contiguous()
         out, alpha, _ = rasterization(g.means[0], g.rotations[0], g.scales[0], g.opacities[0], feats, vm, K[None], w, h, sh_degree=4,
-                                      near_plane=1e-10, backgrounds=torch.ones(1, 3, device=dev), radius_clip=0.1, covars=g.covariances[0], rasterize_mode="classic")
-        res["their call, our gsplat"] = psnr(out[0])
+                                      near_plane=1e-10, radius_clip=0.1, covars=g.covariances[0], rasterize_mode="classic")
+        res["their call, our gsplat"] = psnr(out[0] + (1 - alpha[0]))
         print(scene_name, {k: round(x, 1) for k, x in res.items()}, "alpha mean %.3f, <0.99: %.1f%%" % (float(al.mean()), 100 * float((al < .99).float().mean())), flush=True)

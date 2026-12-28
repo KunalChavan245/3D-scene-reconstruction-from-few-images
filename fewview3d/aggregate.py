@@ -118,8 +118,8 @@ def scene_means(rows: list[dict], metric: str = "psnr") -> dict:
             for k, v in group(rows, ("dataset", "n_views", "pose", "prior", "scene")).items()}
 
 
-HONEST_MODELS = ("vggt", "da3", "instantsplat", "anysplat")  # honest pose sources (InstantSplat, AnySplat: published baselines)
-MODEL_LABELS = {"vggt": "VGGT", "da3": "DA3", "instantsplat": "InstantSplat", "anysplat": "AnySplat"}
+HONEST_MODELS = ("vggt", "da3", "mast3r", "instantsplat", "anysplat")  # honest pose sources (InstantSplat, AnySplat: published baselines)
+MODEL_LABELS = {"vggt": "VGGT", "da3": "DA3", "mast3r": "MASt3R", "instantsplat": "InstantSplat", "anysplat": "AnySplat"}
 
 
 def _honest_models(rows) -> list[str]:
@@ -460,7 +460,7 @@ def perturbation_table(all_rows: list[dict]) -> str:
 
 def setting_label(r: dict) -> str:
     """Human-readable run setting: method, pose source, prior and tag."""
-    pose = {"colmap": "reference poses", "vggt": "VGGT poses", "da3": "DA3 poses"}.get(r["pose"], r["pose"])
+    pose = {"colmap": "reference poses", "vggt": "VGGT poses", "da3": "DA3 poses", "mast3r": "MASt3R poses"}.get(r["pose"], r["pose"])
     tag = (r.get("tag") or "").replace("init-prior", "VGGT init").replace("_", ", ")
     tag = tag.replace("poseopt", "train-pose refinement").replace("method-", "method ")
     parts = [pose, f"prior {r['prior']}"] + ([tag] if tag else [])

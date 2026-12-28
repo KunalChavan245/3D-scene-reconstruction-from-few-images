@@ -50,6 +50,8 @@ fi
 
 say "STAGE 3/5 FSGS (pinned commit, own venv) and AnySplat (pinned commit) (about 15 min)"
 rm -f $BASE/fsgs.ok $BASE/anysplat.ok
+# (each install runs in a subshell with set -e; its exit status is read on the next line, because
+#  set -e is switched off inside a subshell that is part of an && / || list)
 (
   set -e
   [ -f $FSGS/train.py ] || git clone -q https://github.com/VITA-Group/FSGS.git $FSGS
@@ -67,9 +69,13 @@ rm -f $BASE/fsgs.ok $BASE/anysplat.ok
   $FP -c "import diff_gaussian_rasterization, simple_knn" 2>/dev/null || \
     (cd $FSGS && $FP -m pip install -q --no-build-isolation $R $K)
   # MiDaS (FSGS's depth model) downloaded once, so 16 processes do not race for it
-  (cd $FSGS && $FP -c "import torch; torch.hub.load('intel-isl/MiDaS', 'DPT_Hybrid'); torch.hub.load('intel-isl/MiDaS', 'transforms'); print('MiDaS OK')")
+  (cd $FSGS && $FP -c "import torch; torch.hub.load('intel-isl/MiDaS', 'DPT_Hybrid', trust_repo=True); torch.hub.load('intel-isl/MiDaS', 'transforms', trust_repo=True)")
+  # FSGS itself calls torch.hub.load without trust_repo; recent torch then asks y/N on stdin and crashes
+  # (no terminal). The calls above put MiDaS on the trusted list; check that FSGS's own calls now pass.
+  (cd $FSGS && $FP -c "import torch; torch.hub.load('intel-isl/MiDaS', 'DPT_Hybrid'); torch.hub.load('intel-isl/MiDaS', 'transforms'); print('MiDaS OK')" < /dev/null)
   (cd $FSGS && $FP -c "import diff_gaussian_rasterization, simple_knn._C, open3d, timm, torchmetrics; print('FSGS imports OK')")
-) > $BASE/install_fsgs.log 2>&1 && touch $BASE/fsgs.ok && echo "FSGS ready" || { echo "FSGS install failed (see $BASE/install_fsgs.log): part fsgs will be skipped"; tail -n 8 $BASE/install_fsgs.log; }
+) > $BASE/install_fsgs.log 2>&1
+[ $? = 0 ] && touch $BASE/fsgs.ok && echo "FSGS ready" || { echo "FSGS install failed (see $BASE/install_fsgs.log): part fsgs will be skipped"; tail -n 8 $BASE/install_fsgs.log; }
 (
   set -e
   [ -d $ASP/src ] || git clone -q https://github.com/OpenRobotLab/AnySplat.git $ASP
@@ -78,7 +84,8 @@ rm -f $BASE/fsgs.ok $BASE/anysplat.ok
   # two kernels it uses with pure-PyTorch versions and renders with our gsplat
   python -m pip install -q e3nn jaxtyping beartype colorspacious omegaconf einops huggingface_hub safetensors
   python -c "from huggingface_hub import snapshot_download; snapshot_download('lhjiang/anysplat'); print('AnySplat weights OK')"
-) > $BASE/install_anysplat.log 2>&1 && touch $BASE/anysplat.ok && echo "AnySplat ready" || { echo "AnySplat install failed (see $BASE/install_anysplat.log): part anysplat will be skipped"; tail -n 8 $BASE/install_anysplat.log; }
+) > $BASE/install_anysplat.log 2>&1
+[ $? = 0 ] && touch $BASE/anysplat.ok && echo "AnySplat ready" || { echo "AnySplat install failed (see $BASE/install_anysplat.log): part anysplat will be skipped"; tail -n 8 $BASE/install_anysplat.log; }
 
 say "STAGE 4/5 experiments: splits and priors, then the parts in priority order (scripts/iccv_runs.py)"
 SETUP_H=$(python -c "import time; print(round((time.time() - $(cat $T0F)) / 3600, 3))")

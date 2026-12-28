@@ -348,7 +348,8 @@ class Driver:
         name = a.base / ("summary_test.zip" if a.test else "summary.zip")
         tmp = name.with_suffix(".tmp")
         with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
-            for f in list(res_dir.glob("*")) + list(a.base.glob("conf_visibility_*.md")) + list(a.base.glob("*pose_errors*.txt")) \
+            for f in list(res_dir.glob("*")) + list(a.base.glob("conf_visibility_*.md")) + list(a.base.glob("*pose_errors*.txt")) + list(a.base.glob("install_*.log")) \
+                    + list(a.base.glob("fetch_dtu*.log")) \
                     + [a.base / "iccv_status.json", a.base / "test_report.md"]:
                 if f.is_file():
                     z.write(f, f.relative_to(a.base))

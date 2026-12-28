@@ -1,0 +1,140 @@
+\begin{abstract}
+Few-view novel view synthesis is almost always evaluated with camera poses that COLMAP estimates from \emph{all} images of a scene, including the held-out test views.
+We measure what this costs.
+In controlled experiments with per-scene 3D Gaussian Splatting on LLFF and Mip-NeRF 360, we replace those poses with poses that VGGT estimates from the training images alone, while keeping the initial point cloud fixed and applying the same test-time pose refinement to both.
+The cost of honest poses is $-0.37$\dB at 3 LLFF views, where most papers report, but grows to $0.93$\dB at 9 views and to $1.82$\dB at 24 Mip-NeRF 360 views, although the pose error does not grow.
+Depth Anything 3 poses give the same trend.
+Common protocol choices hide or flip this result: without test-pose refinement the cost is $0.60$ to $4.72$\dB, and with sparse SfM initialisation honest poses look $1.29$\dB \emph{better} at 3 views.
+We recommend reporting few-view results at several view counts, with matched initialisation and refinement applied to every method.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Few-view NeRF and 3D Gaussian Splatting (3DGS) methods~\cite{niemeyer2022regnerf,yang2023freenerf,zhu2024fsgs,li2024dngaussian,xiong2023sparsegs} are trained on three to a few dozen images, but every camera, training and test, takes its pose from COLMAP~\cite{schoenberger2016sfm} run on \emph{all} images of the scene.
+In a real few-view capture those poses do not exist, and they carry information about the held-out views.
+Feed-forward geometry models such as VGGT~\cite{wang2025vggt} now estimate cameras, depth and points from the training images alone, so an honest protocol is possible.
+How much does it cost, and does the usual protocol show that cost?
+
+The two protocols differ in more than the poses.
+Honest pipelines usually start from the estimator's dense point cloud rather than sparse SfM points, and they need test-time pose refinement to score test views in their own frame, which COLMAP-based methods usually skip.
+We separate these three factors: a control gives COLMAP poses the same VGGT point cloud, and every run is scored both before and after the same test-pose refinement.
+We find:
+\begin{itemize}
+  \item \textbf{The cost of honest poses grows with the number of views} (\cref{fig:pose_cost}, \cref{tab:controls}), from $-0.37$\dB at 3 LLFF views to $1.82$\dB at 24 Mip-NeRF 360 views, while the pose error stays flat. A second estimator, Depth Anything 3~\cite{lin2026depthanything3}, gives the same costs.
+  \item \textbf{The usual protocol hides or flips it.} Test-pose refinement removes most of the cost, and sparse SfM initialisation makes honest poses look better at 3 views.
+  \item \textbf{Refining the training poses recovers about two thirds of the cost} without moving the cameras towards COLMAP's, and misregistered test cameras explain only about $0.1$\dB.
+\end{itemize}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\figwidth]{figures/pose_cost.pdf}
+  \caption{\textbf{The cost of honest poses grows with the number of views.}
+  PSNR with COLMAP poses (from all images) minus PSNR with VGGT poses (from training images only), same VGGT initial points, no depth prior, mean over scenes and three seeds.
+  Orange: scored at the aligned test poses. Blue: after test-pose refinement. Green: training poses also refined, for both pose sources. Yellow: Depth Anything 3 as the honest estimator (seed 0).}
+  \label{fig:pose_cost}
+\end{figure}
+
+\section{Protocol}
+\label{sec:protocol}
+
+\paragraph{Data and training.}
+LLFF~\cite{mildenhall2019llff} (8 scenes, 3/6/9 training views) and Mip-NeRF 360~\cite{barron2022mipnerf360} (7 scenes, 12/24 views), both at 1/8 resolution; every eighth image is held out and training views are spread evenly over the rest~\cite{niemeyer2022regnerf}.
+We train 3DGS~\cite{kerbl20233dgs} with gsplat~\cite{ye2025gsplat} for 10k iterations and report PSNR averaged over scenes and three seeds.
+Plain 3DGS with COLMAP poses scores $15.53$\dB at 3 LLFF views, matching the $15.52$\dB reported by DNGaussian~\cite{li2024dngaussian}.
+
+\paragraph{Leaky and honest poses.}
+The \emph{leaky} protocol uses the COLMAP poses distributed with the datasets and starts from SfM points seen by at least two training views.
+The \emph{honest} protocol runs VGGT on the training images only, uses its cameras for training, and starts from its unprojected depth maps (at most 100{,}000 points).
+To score test views, the COLMAP test cameras are moved into VGGT's frame by a similarity transform fitted on the training cameras.
+The same fit gives the reported rotation error of the VGGT training cameras.
+
+\paragraph{Controls.}
+\emph{Initialisation:} a control run gives COLMAP poses the same VGGT point cloud, moved into the COLMAP frame. The \emph{cost of honest poses} is the PSNR of this control minus that of the honest run, so only the poses differ.
+\emph{Test-pose refinement:} following pose-free methods~\cite{fan2024instantsplat,fu2024cf3dgs}, each test camera is refined against its test image for 200 Adam steps with the scene frozen. We apply it to \emph{every} pose source, COLMAP included, and store scores before and after; under COLMAP poses it changes PSNR by at most $0.15$\dB.
+
+\section{Results}
+\label{sec:results}
+
+\begin{table}[t]
+  \centering
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{adjustbox}{max width=\linewidth}
+  \begin{tabular}{@{}lc ccc cc@{}}
+    \toprule
+    & VGGT & \multicolumn{3}{c}{PSNR (test poses refined)} & \multicolumn{2}{c}{Cost of honest poses} \\
+    \cmidrule(lr){3-5}\cmidrule(l){6-7}
+    Setting & rot.\ err. & \makecell{COLMAP\\SfM init} & \makecell{COLMAP\\VGGT init} & \makecell{VGGT\\poses} & refined & \makecell{not\\refined} \\
+    \midrule
+    LLFF 3v  & 0.20° & 15.89 & 16.80 & \textbf{17.17} & $-0.37$ & 0.60 \\
+    LLFF 6v  & 0.25° & 20.19 & \textbf{20.67} & 20.04 & 0.63 & 2.33 \\
+    LLFF 9v  & 0.23° & 22.13 & \textbf{22.54} & 21.61 & 0.93 & 2.93 \\
+    360 12v  & 0.77° & 18.07 & \textbf{18.30} & 17.42 & 0.88 & 2.27 \\
+    360 24v  & 0.65° & \textbf{22.53} & 22.15 & 20.33 & 1.82 & 4.72 \\
+    \bottomrule
+  \end{tabular}
+  \end{adjustbox}
+  \caption{\textbf{Pose source \vs initialisation \vs test-pose refinement} (no depth prior, PSNR in dB, mean over scenes and three seeds). Cost of honest poses: COLMAP poses with VGGT init minus VGGT poses, with and without test-pose refinement. Rotation error: VGGT training cameras against full-view COLMAP.}
+  \label{tab:controls}
+\end{table}
+
+\paragraph{The cost grows with views.}
+With matched initialisation and refinement, honest poses cost $-0.37$, $0.63$ and $0.93$\dB at 3, 6 and 9 LLFF views and $0.88$ and $1.82$\dB at 12 and 24 Mip-NeRF 360 views (\cref{tab:controls}).
+VGGT's rotation error does not grow with views ($0.20°$ to $0.25°$ on LLFF, $0.65°$ to $0.77°$ on Mip-NeRF 360), and SSIM shows the cost more clearly than PSNR on the 360° scenes ($0.509$ \vs $0.428$ at 12 views).
+We read this as a resolution effect: three views give a reconstruction blurry enough to hide a $0.2°$ error, and as more views sharpen it, the same error becomes the limit.
+So results at three views, where most few-view papers report, do not predict the trend.
+Replacing VGGT by Depth Anything 3, with its own matched control, gives nearly the same costs: $0.04$, $0.97$, $0.83$ and $1.87$\dB at 3 and 9 LLFF and 12 and 24 Mip-NeRF 360 views, although its poses are more accurate on Mip-NeRF 360 ($0.42°$ \vs $0.65°$ at 24 views).
+
+\paragraph{The protocol hides it.}
+Without test-pose refinement the cost is $0.60$ to $4.72$\dB.
+Refinement adds at most $0.15$\dB under COLMAP poses but $1.1$ to $3.0$\dB under VGGT poses: it absorbs most of the pose error. Whether a protocol refines therefore changes the reported cost by a factor of $2.6$ to $3.7$ from 6 views up, and flips its sign at 3 views ($0.60$ \vs $-0.37$\dB).
+The initialisation matters as much: at 3 LLFF views, VGGT poses look $1.29$\dB \emph{better} than COLMAP poses with their usual SfM points, and the control assigns $0.91$\dB of this to VGGT's dense point cloud.
+At 24 Mip-NeRF 360 views the effect reverses, because COLMAP's SfM points are dense enough to beat VGGT's ($22.53$ \vs $22.15$), so against the best leaky setup the cost is $2.20$\dB rather than $1.82$.
+
+\begin{table}[t]
+  \centering
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{adjustbox}{max width=\linewidth}
+  \begin{tabular}{@{}l cc cc c@{}}
+    \toprule
+    & \multicolumn{2}{c}{COLMAP, VGGT init} & \multicolumn{2}{c}{VGGT poses} & \\
+    \cmidrule(lr){2-3}\cmidrule(lr){4-5}
+    Setting & fixed & refined & fixed & refined & Cost \\
+    \midrule
+    LLFF 3v & 16.78 & 17.10 & 17.04 & 17.40 & $-0.26\to-0.30$ \\
+    360 12v & 18.31 & 18.40 & 17.44 & 18.11 & $0.87\to0.29$ \\
+    360 24v & 22.10 & 22.25 & 20.32 & 21.72 & $1.78\to0.53$ \\
+    \bottomrule
+  \end{tabular}
+  \end{adjustbox}
+  \caption{\textbf{Training poses fixed \vs refined during optimisation} (no prior, PSNR, test poses refined, three seeds). Fixed-pose values come from the same session as the refined runs and reproduce \cref{tab:controls} within $0.13$\dB.}
+  \label{tab:poseopt}
+\end{table}
+
+\paragraph{What the cost is, and is not.}
+Refining the training poses jointly with the Gaussians, for both pose sources (\cref{tab:poseopt}), shrinks the cost from $0.87$ to $0.29$\dB at 12 views and from $1.78$ to $0.53$\dB at 24 views, but VGGT's rotation error drops only from $0.64°$ to $0.56°$ at 24 views: the cameras become consistent with the reconstruction, not with COLMAP.
+The reference test cameras use VGGT's focal length, so we re-scored the 24-view runs with the test focal tuned jointly with the pose; this closes only about $0.1$\dB ($1.78\to1.67$ fixed, $0.52\to0.40$ refined), so misregistered test cameras are not the main cause.
+Depth priors (Depth Anything V2~\cite{yang2024depthanythingv2} or VGGT depth) add gains that shrink with more views; we leave them out here.
+
+\section{Related work}
+\label{sec:related}
+
+Few-view 3DGS methods~\cite{zhu2024fsgs,li2024dngaussian,xiong2023sparsegs} report results with full-view COLMAP poses.
+Pose-free methods such as InstantSplat~\cite{fan2024instantsplat} and CF-3DGS~\cite{fu2024cf3dgs} optimise poses and refine test cameras before scoring.
+SPARF~\cite{truong2023sparf} and SPARS3R~\cite{tang2025spars3r} refine test poses for every method, and SPARS3R calls dense-view calibration poses unrealistic in sparse settings; NoPoSplat~\cite{ye2025noposplat} aligns target poses against frozen Gaussians; VGGT-X~\cite{liu2025vggtx} finds COLMAP-free 3DGS about 1\dB behind COLMAP-initialised 3DGS with dense views.
+These works adopt a protocol or compare whole pipelines; we measure how the cost of honest poses changes with the number of views and separate it from initialisation and test-time refinement.
+
+\section{Recommendations and limitations}
+\label{sec:discussion}
+
+For few-view evaluation we recommend to (1)~state where poses come from and whether they used test images, (2)~report more than one view count, (3)~match the initial point cloud when comparing pose sources, and (4)~apply test-pose refinement to every method or to none, reporting both scores.
+Our reference is itself full-view COLMAP, so the cost is measured under the standard evaluation geometry; we report rendering metrics only, on two datasets, for per-scene 3DGS at 10k iterations, and the Depth Anything 3 runs use one seed.
+\ifanon
+  \ifx\anonrepourl\empty\else Code, splits and all per-run results: \url{\anonrepourl}.\fi
+\else
+  Code, splits and all per-run results: \url{https://github.com/KunalChavan245/3D-scene-reconstruction-from-few-images}.
+\fi
+
+\paragraph{Acknowledgements.} An AI assistant (Claude, Anthropic) was used to help draft and edit the text of this paper; the author reviewed the content and takes full responsibility for it.

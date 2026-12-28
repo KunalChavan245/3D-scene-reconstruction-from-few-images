@@ -21,22 +21,20 @@ The focal-length check bounds the part of it caused by the test camera at about 
   \item \emph{Rendering metrics only.} We do not evaluate geometry against ground-truth depth (\eg on DTU), so we cannot say whether the priors that render best also give the most accurate geometry.
   \item \emph{Two honest pose sources, one seed for the second.} VGGT and Depth Anything 3 agree; the Depth Anything 3 runs use one seed and no depth prior.
   \item \emph{Baselines.} InstantSplat is the only other method run on our splits, at its published 1{,}000-iteration setting; published methods such as FSGS, DNGaussian and CoR-GS are compared only through their reported COLMAP-protocol numbers (\cref{sec:baselines}).
+  \item \emph{No scene-type conclusions}: that would need region-level labels and more scenes, \eg DTU (\cref{sec:scenes}).
   \item \emph{One $\lambda$ sweep.} The depth-loss weight was tuned only at 3 LLFF views; elsewhere priors use $\lambda=0.05$, below the best value we found.
 \end{enumerate*}
 
 \paragraph{Scope.}
 We study per-scene 3DGS with simple depth losses, at 10k iterations, on two datasets.
-Training-pose refinement was run at 3 LLFF views and at 12 and 24 Mip-NeRF 360 views, not at 6 and 9 LLFF views.
+Training-pose refinement was not run at 6 and 9 LLFF views.
 Why confidence weighting hurts, and why VGGT poses give better SSIM and LPIPS than COLMAP poses at 3 LLFF views even with matched initialisation, remain open.
 
 \section{Conclusion}
 \label{sec:conclusion}
 
-Measured honestly, the price of not knowing the test views' poses in few-view Gaussian splatting is small at three forward-facing views and grows to almost 2\dB at 24 views of a 360° scene, even though the estimated poses do not get worse.
-Test-pose refinement, initialisation and the number of views each change this number by more than most published improvements, and only one of them is usually reported.
-Refining the training poses recovers about two thirds of the cost, and the rest is not explained by misregistered test cameras.
-A second honest pose estimator, Depth Anything 3, shows the same costs.
-Depth priors still help, but by less as views are added; once their weight is tuned (at 3 LLFF views with VGGT poses, the only setting swept), monocular and multi-view depth are tied in PSNR and multi-view depth is better perceptually.
-We hope the protocol and released results make few-view comparisons easier to trust.
+Measured honestly, the price of not knowing the test views' poses in few-view Gaussian splatting is small at three forward-facing views and grows to almost 2\dB at 24 views of a 360° scene, even though the estimated poses do not get worse, and a second estimator shows the same costs.
+Test-pose refinement, initialisation and the number of views each change this number by more than most published improvements, and usually only one is reported.
+Refining the training poses recovers about two thirds of the cost; depth priors help less as views are added.
 
-% \paragraph{Acknowledgements.} (optional; add here)
+\paragraph{Acknowledgements.} An AI assistant (Claude, Anthropic) was used to help draft and edit the text of this paper; the author reviewed the content and takes full responsibility for it.

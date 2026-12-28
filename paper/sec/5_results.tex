@@ -72,6 +72,7 @@ Running the refinement three times longer (600 steps) changes PSNR by at most $0
 Under COLMAP poses with their usual sparse SfM initialisation, VGGT poses look $1.29$\dB \emph{better} at 3 LLFF views ($15.89$ \vs $17.17$).
 The control attributes $0.91$\dB of this to VGGT's dense point cloud and only $0.37$\dB to the poses.
 VGGT's point cloud helps COLMAP poses at every setting except Mip-NeRF 360 at 24 views, where COLMAP's own SfM points are dense enough ($22.53$ \vs $22.15$).
+There the matched control understates the gap to the best leaky setup: honest poses ($20.33$) trail COLMAP poses with SfM points by $2.20$\dB, not $1.82$\dB.
 Comparisons between a pose-free method and a COLMAP-based one therefore measure the initialisation as much as the poses unless the initialisation is matched.
 
 \subsection{Training-pose refinement recovers most of the cost}
@@ -133,7 +134,7 @@ We re-scored all 28 seed-0 runs at 24 views with the focal length tuned together
 Focal tuning closes only about $0.1$\dB of the gap in both settings ($1.78\to1.67$, $0.52\to0.40$), and the tuned focal moves by only $0.2\%$ to $0.3\%$ on average (per image $-4.1\%$ to $+4.9\%$), far less than VGGT's focal error; the reconstruction appears to be built consistently with VGGT's focal.
 The largest gains are in room and kitchen ($+0.15$ to $+0.41$\dB), all others are below $0.15$\dB, and the per-scene focal change does not follow VGGT's per-scene focal error (bonsai: $6.2\%$ error, $0.4$--$0.5\%$ change).
 We conclude that most of the measured cost is reconstruction quality, not evaluation geometry.
-(A first version of this check was invalid: gsplat 1.5.3 returns no gradient for the intrinsics, so the focal never moved; we tune the focal through the view matrix instead and verified that a known $2\%$ focal error is recovered.)
+(gsplat 1.5.3 gives no gradient for the intrinsics, so we tune the focal through the view matrix; a known $2\%$ focal error is recovered.)
 
 \begin{figure}[t]
   \centering
@@ -234,7 +235,7 @@ Much of what a depth prior is credited with under the standard protocol is there
 Confidence weighting keeps most of VGGT depth's gain only on LLFF room ($+0.83$ \vs $+1.18$\dB at 3 views, $+0.79$ \vs $+1.16$ at 6).
 
 \emph{We cannot yet tie these patterns to scene types.} With 15 scenes, each carrying several overlapping tags (foliage, thin structures, reflective, textureless, indoor/outdoor), every tag covers between one and seven scenes, and the tags we assigned do not predict the pattern: the only textureless scene on each dataset is called ``room'', yet LLFF room has the largest monocular gains under VGGT poses ($+1.14$, $+1.19$\dB at 3 and 6 views) while Mip-NeRF 360 room has almost none ($-0.02$, $+0.08$\dB), and the seven foliage scenes span gains from $+0.04$ to $+1.06$\dB.
-A scene-type claim would need region-level labels and more scenes. \TODO{region-level labels or more scenes (e.g. DTU, Tanks and Temples) if scene types are to be claimed}
+A scene-type claim would need region-level labels and more scenes (\cref{sec:discussion}).
 
 \subsection{Comparison with published methods}
 \label{sec:baselines}

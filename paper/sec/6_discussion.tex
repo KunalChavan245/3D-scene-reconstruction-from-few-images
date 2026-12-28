@@ -2,12 +2,13 @@
 \label{sec:discussion}
 
 \paragraph{Recommendations for reporting.}
-Our results suggest five practices for few-view evaluation:
+Our results suggest six practices for few-view evaluation:
 \begin{enumerate*}[label=(\arabic*)]
   \item state where the poses come from and whether they used test images;
   \item report more than one view count, since conclusions at three views do not transfer;
   \item when comparing pose sources, match the initial point cloud, or report its effect separately;
   \item apply test-pose refinement to every method or to none, report scores before and after it, and score the refined pose on a held-out part of the test image;
+  \item report pose error in pixels (\eg epipolar distance) as well as in degrees;
   \item where ground-truth geometry exists, report it next to image metrics, since the two can disagree.
 \end{enumerate*}
 Our code computes all of these, and the honest recipe of \cref{sec:baselines} is a baseline for honest-protocol methods to beat.
@@ -15,11 +16,11 @@ Our code computes all of these, and the honest recipe of \cref{sec:baselines} is
 \paragraph{COLMAP is the reference.}
 Both the pose errors and the test cameras come from full-view COLMAP, which is itself not exact at the $0.1°$ level.
 The cost we report is therefore the cost \emph{under the standard evaluation geometry}; on DTU, where the reference is the robot-arm calibration, the same trend appears.
-The focal-length check bounds the part of it caused by the test camera at about $0.1$\dB for Mip-NeRF 360 at 24 views, but it was run on one seed and one setting, and it tunes only the focal length and pose, not distortion or principal point.
+The focal-length check (\cref{sec:poseopt}) used one seed and one setting, and tunes neither distortion nor principal point.
 
 \paragraph{Remaining limitations.}
 \begin{enumerate*}[label=(\roman*)]
-  \item \emph{Why VGGT's errors are cheap is open}: a shared focal error is nearly free, but neither agreement between cameras nor agreement between poses and initial geometry explains the rotation and translation part.
+  \item \emph{Why VGGT's errors are cheap is only partly explained}: two explanations are rejected, and VGGT's cost stays below what its image-space error predicts (\cref{sec:why}).
   \item \emph{Seeds.} The DTU, FSGS, Depth Anything 3, AnySplat and perturbation results use one seed; the seed spread of a scene mean has been at most $0.11$\dB wherever we ran three.
   \item \emph{Geometry on DTU only}, with high absolute accuracy errors from floaters, so the comparisons are relative.
   \item \emph{The recipe} was tuned on one setting and is compared with an unmatched leaky baseline.
@@ -33,7 +34,7 @@ Training-pose refinement was not run at 6 and 9 LLFF views.
 \section{Conclusion}
 \label{sec:conclusion}
 
-Measured honestly, the price of not knowing the test views' poses in few-view Gaussian splatting is close to zero at three views and grows to about 2\dB at 24 views of a 360° scene and at 9 views of a DTU object, in image quality and in geometry, for two pose estimators and two methods, even though the estimated poses do not get worse.
-Test-pose refinement, initialisation, the part of the image that is scored and the choice between image metrics and geometry each change conclusions, and usually none of them is reported.
+Measured honestly, the price of not knowing the test views' poses in few-view Gaussian splatting is close to zero at three views and grows to about 2\dB at 24 views of a 360° scene and at 9 views of a DTU object, in image quality and in geometry, although the estimated poses do not get worse.
+Test-pose refinement, initialisation, the scored part of the image and the choice of image metrics or geometry each change conclusions, and are rarely reported.
 
 \paragraph{Acknowledgements.} An AI assistant (Claude, Anthropic) was used to help draft and edit the text of this paper; the author reviewed the content and takes full responsibility for it.

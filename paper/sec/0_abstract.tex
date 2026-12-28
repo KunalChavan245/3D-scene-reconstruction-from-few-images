@@ -4,7 +4,7 @@ Feed-forward geometry models can now estimate poses from the training images alo
 In 3{,}435 runs on LLFF, Mip-NeRF 360 and DTU, we separate the pose source from the initial point cloud and from test-time pose refinement.
 With these matched, VGGT poses cost nothing at 3 views in our pipeline but $0.93$\dB at 9 LLFF views, $1.82$\dB at 24 Mip-NeRF 360 views and $1.95$\dB at 9 DTU views, although their error does not grow; the trend holds for Depth Anything 3 poses, for FSGS, and in DTU geometry.
 Evaluation choices that papers rarely state change the conclusions: without test-pose refinement the cost is two to four times larger, sparse SfM initialisation flips its sign at 3 views, scoring on a held-out half of each test image removes the apparent 3-view advantage of honest poses, and on DTU image metrics and geometry disagree on which pose source wins and on whether a monocular depth prior helps.
-VGGT's errors cost far less than random errors of their size, which a shared focal error explains but agreement between cameras does not.
+VGGT's errors cost far less than random errors of their size; a shared focal error is nearly free, but we test and reject agreement between cameras and between poses and initial geometry as the explanation for the rest.
 Refining the training poses recovers about two thirds of the cost, and test-camera misregistration explains about $0.1$\dB.
 We release code, splits, an honest baseline recipe and all per-run results, and recommend how few-view results should be reported.
 \end{abstract}

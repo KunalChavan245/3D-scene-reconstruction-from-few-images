@@ -19,7 +19,7 @@ The focal-length check bounds the part of it caused by the test camera at about 
 
 \paragraph{Remaining limitations.}
 \begin{enumerate*}[label=(\roman*)]
-  \item \emph{Why VGGT's errors are cheap is only partly explained}: a shared focal error is, inter-camera agreement in rotation and translation is not, and the pose--geometry test is \pending{: verdict of part ``why''}.
+  \item \emph{Why VGGT's errors are cheap is open}: a shared focal error is nearly free, but neither agreement between cameras nor agreement between poses and initial geometry explains the rotation and translation part.
   \item \emph{Seeds.} The DTU, FSGS, Depth Anything 3, AnySplat and perturbation results use one seed; the seed spread of a scene mean has been at most $0.11$\dB wherever we ran three.
   \item \emph{Geometry on DTU only}, with high absolute accuracy errors from floaters, so the comparisons are relative.
   \item \emph{The recipe} was tuned on one setting and is compared with an unmatched leaky baseline.

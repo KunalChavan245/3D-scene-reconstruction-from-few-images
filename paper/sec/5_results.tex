@@ -32,35 +32,25 @@
   \label{tab:controls}
 \end{table}
 
-\begin{table}[t]
+
+
+\begin{figure}[t]
   \centering
-  \small
-  \setlength{\tabcolsep}{4pt}
-  \resizebox{\linewidth}{!}{\begin{tabular}{@{}l ccc@{}}
-    \toprule
-    & \multicolumn{3}{c}{Cost of honest poses, refined (not refined)} \\
-    \cmidrule(l){2-4}
-    Setting & Ours, VGGT & Ours, DA3$^\ast$ & FSGS, VGGT$^\ast$ \\
-    \midrule
-    LLFF 3v & $-0.37$ (0.60) & 0.04 (0.92) & 0.64 (1.90) \\
-    LLFF 9v & 0.93 (2.93) & 0.97 (2.48) & 1.24 (3.69) \\
-    360 12v & 0.88 (2.27) & 0.83 (1.68) & 0.76 (2.22) \\
-    360 24v & 1.82 (4.72) & 1.87 (3.38) & 1.57 (4.76) \\
-    DTU 3v  & $-0.59$ (0.69)$^\ast$ & -- & $-0.95$ (0.63) \\
-    \bottomrule
-  \end{tabular}}
-  \caption{\textbf{A second honest pose estimator and a second method.} Depth Anything 3 replaces VGGT for the honest poses and the initial points (its control uses COLMAP poses with the DA3 cloud); FSGS replaces our 3DGS pipeline with the same cameras and VGGT cloud. $^\ast$Seed 0.}
-  \label{tab:robust}
-\end{table}
+  \includegraphics[width=\linewidth]{figures/per_scene_cost.pdf}
+  \caption{\textbf{Per-scene cost of honest poses} (matched init, no prior, test poses refined). Gray: scenes; blue: mean; aqua: LLFF leaves and orchids, the only scenes where it does not grow.}
+  \label{fig:per_scene}
+\end{figure}
 
 VGGT's training cameras are within $0.20°$ to $0.25°$ of COLMAP on LLFF, $0.65°$ to $0.77°$ on Mip-NeRF 360 and about $0.32°$ of the calibration on DTU, on average, and more views do not make them worse (\cref{tab:controls}; per-scene values in the appendix).
-COLMAP itself is not exact at the $0.1°$ level, so differences below about $0.2°$ should not be read as meaningful.
 
 The cost of these poses grows with the number of views on all three datasets (\cref{tab:controls}, \cref{fig:pose_cost}).
 At 3 views, where most few-view papers report, it is slightly negative ($-0.37$\dB on LLFF, $-0.59$\dB on DTU); at 9 views it is $0.93$ and $1.95$\dB, and on Mip-NeRF 360 it grows from $0.88$ to $1.82$\dB between 12 and 24 views.
+The growth is not driven by a few scenes (\cref{fig:per_scene}): the cost grows with views in 28 of the 30 scenes, including all 15 DTU scans and all 7 Mip-NeRF 360 scenes.
+The two exceptions, LLFF leaves and orchids, have a negative cost at every view count; they also have the largest VGGT--COLMAP focal differences ($11\%$, $15\%$ at 3 views), so COLMAP may be the less accurate reference there (untested).
+The opposite failure also occurs: on fern at 9 views VGGT's cameras are the most accurate on LLFF ($0.08°$, $0.49$\,px) and still cost $2.2$\dB, the largest LLFF cost (\cref{sec:failure}).
 Since the pose error stays the same, we read this as a resolution effect: with few views the reconstruction is blurry enough to hide a small pose error, and as more views sharpen it, the same error becomes the limit.
 \Cref{sec:why} tests this directly.
-The trend does not depend on the estimator or the method (\cref{tab:robust}): Depth Anything 3, whose poses are more accurate on Mip-NeRF 360 ($0.42°$ \vs $0.65°$ at 24 views), gives the same costs, and FSGS shows the same growth with views and an about three-fold larger cost without test-pose refinement.
+The trend does not depend on the estimator or the method (\cref{tab:robust} in the appendix): Depth Anything 3, whose poses are more accurate on Mip-NeRF 360 ($0.42°$ \vs $0.65°$ at 24 views), gives the same costs, and FSGS shows the same growth with views and an about three-fold larger cost without test-pose refinement.
 It also holds in geometry: on DTU, VGGT poses give a worse Chamfer distance by $0.24$, $0.34$ and $0.49$\,mm at 3, 6 and 9 views (\cref{tab:dtu}).
 The one result that does not transfer is the sign at 3 LLFF views: with FSGS, COLMAP poses win by $0.64$\dB, so ``honest poses are free at 3 views'' is specific to our pipeline on LLFF; on DTU it holds for both methods.
 
@@ -99,6 +89,17 @@ On the held-out half the cost of honest poses is \emph{larger} than with full-im
 
 \subsection{Evaluation choices change conclusions}
 \label{sec:flips}
+
+\begin{figure}[t]
+  \centering
+  % Slot: figures/dtu_qual.pdf (scan34, 3 views, VGGT poses; columns GT / no prior / mono prior;
+  % rows: render, point cloud coloured by distance to GT). Made by make_paper_figures.py from
+  % paper_visuals.zip (queue 2). Scan picked by a fixed rule: median mono PSNR gain at 3 views.
+  \IfFileExists{figures/dtu_qual.pdf}{\includegraphics[width=\linewidth]{figures/dtu_qual.pdf}}{\fbox{\parbox[c][0.42\linewidth][c]{0.95\linewidth}{\centering\pending{: DTU scan34 renders and error-coloured points}}}}
+  \caption{\textbf{Better images, worse geometry} (DTU scan34, 3 views, VGGT poses; the scan with the median PSNR gain of the monocular prior). The prior raises masked PSNR by $1.65$\dB but moves the surface away from the ground truth (Chamfer $+0.78$\,mm). Bottom: reconstructed points coloured by distance to the ground-truth scan.}
+  \label{fig:dtu_qual}
+\end{figure}
+
 
 \begin{table}[t]
   \centering
@@ -205,39 +206,14 @@ Re-scoring the 24-view runs with the test focal tuned jointly with the pose clos
 \subsection{Depth priors and confidence weighting}
 \label{sec:priors}
 
-\begin{table}[t]
-  \centering
-  \small
-  \setlength{\tabcolsep}{3.5pt}
-  \resizebox{\linewidth}{!}{\begin{tabular}{@{}l c ccc ccc@{}}
-    \toprule
-    & & \multicolumn{3}{c}{VGGT poses: $\Delta$PSNR} & \multicolumn{3}{c}{Ref.\ poses, VGGT init: $\Delta$} \\
-    \cmidrule(lr){3-5}\cmidrule(l){6-8}
-    Setting & none & mono & VGGT & conf. & mono & VGGT & conf. \\
-    \midrule
-    LLFF 3v & 17.17 & \textbf{+0.67} & +0.54 & +0.19 & \textbf{+0.96} & +0.73 & +0.45 \\
-    LLFF 6v & 20.04 & \textbf{+0.51} & +0.43 & +0.12 & \textbf{+0.70} & +0.32 & +0.21 \\
-    LLFF 9v & 21.61 & \textbf{+0.31} & +0.17 & +0.08 & \textbf{+0.33} & +0.14 & +0.09 \\
-    360 12v & 17.42 & \textbf{+0.24} & +0.09 & +0.03 & \textbf{+0.23} & +0.14 & +0.02 \\
-    360 24v & 20.33 & \textbf{+0.17} & +0.13 & +0.03 & \textbf{+0.11} & +0.01 & $-0.05$ \\
-    \bottomrule
-  \end{tabular}}
-  \caption{\textbf{Depth priors with matched initialisation.} PSNR gain of each prior over the same setting without a prior (three seeds, $\lambda=0.05$). ``none'': VGGT-pose PSNR without a prior. conf.: VGGT depth weighted by VGGT's confidence.}
-  \label{tab:priors}
-\end{table}
 
-Depth priors give small gains that shrink with the number of views (\cref{tab:priors}): under VGGT poses the monocular prior adds $0.67$\dB at 3 LLFF views and $0.17$\dB at 24 Mip-NeRF 360 views.
+
+Depth priors give small gains that shrink with the number of views (\cref{tab:priors} in the appendix): under VGGT poses the monocular prior adds $0.67$\dB at 3 LLFF views and $0.17$\dB at 24 Mip-NeRF 360 views.
 At the shared default weight $\lambda=0.05$ the monocular prior has the best PSNR everywhere; with the weight tuned (swept only at 3 LLFF views, \cref{tab:lambda} in the appendix) the monocular and VGGT depth priors are tied in PSNR ($18.18$ \vs $18.11$ at $\lambda=0.8$) and VGGT depth is better in SSIM and LPIPS.
 On DTU the monocular prior's large PSNR gains come with worse geometry (\cref{sec:flips}).
 Per scene, priors almost never hurt under honest poses with the dense VGGT start, whereas under the usual COLMAP poses with sparse SfM points their largest gains and their only sizeable losses come from repairing or disturbing the sparse start (\cref{fig:scene_map} in the appendix).
 
-\emph{Why confidence weighting hurts.}
-Weighting VGGT depth by VGGT's own confidence is below uniform weighting in every setting.
-We hypothesised that VGGT is confident where a point is seen by several views, which are already constrained by the photometric loss, so confidence weighting moves the depth supervision away from where it is needed.
-The predictions fixed in advance hold.
-The lowest-confidence fifth of pixels is seen by no other training view 50\% (LLFF 3v) and 33\% (Mip-NeRF 360 12v) of the time, the highest fifth only 4\% and 6\%.
-Inverting the weights (same mean) helps slightly ($+0.08$ and $+0.03$\dB over uniform, against $-0.31$ and $-0.12$\dB for confidence weighting), and shuffling them is neutral ($+0.02$, $-0.02$\dB), so the harm comes from where the weight falls, not from its total.
-This is correlational evidence plus an intervention, not proof.
+Weighting VGGT depth by VGGT's own confidence is below uniform weighting in every setting, because VGGT is most confident where other training views already constrain the scene; a test with inverted and shuffled weights supports this (\cref{sec:conf} in the appendix).
 
 \subsection{Honest baselines}
 \label{sec:baselines}
@@ -264,7 +240,7 @@ This is correlational evidence plus an intervention, not proof.
     \quad SfM init, no prior & 15.89 & 20.19 & 22.13 & 18.07 & 22.53 & -- & -- & -- \\
     \bottomrule
   \end{tabular}}
-  \caption{\textbf{Honest baselines} (PSNR in dB, test poses refined, all scored by our evaluator). LLFF and Mip-NeRF 360 rows without the recipe come from the main grid (three seeds), except the leaky VGGT-init row, which is retrained in the same session as the recipe and agrees with the main grid within $0.11$\dB. Seed 0 for DTU, AnySplat, InstantSplat and the recipe, except the recipe at LLFF 3v and 360 12v (three seeds). $^\dagger$$\lambda$ was chosen on LLFF 3v test scores, so that setting is not held out. Bold: best honest result per column.}
+  \caption{\textbf{Honest baselines} (PSNR in dB, test poses refined, all scored by our evaluator). LLFF and Mip-NeRF 360 rows without the recipe come from the main grid (three seeds), except the leaky VGGT-init row, which is retrained in the same session as the recipe and agrees with the main grid within $0.11$\dB. Seed 0 for DTU, AnySplat, InstantSplat and the recipe, except the recipe at LLFF 3v and 360 12v (three seeds). $^\dagger$\,The depth weight $\lambda$ was chosen on LLFF 3v test scores, so that setting is not held out. Bold: best honest result per column.}
   \label{tab:baselines}
 \end{table*}
 

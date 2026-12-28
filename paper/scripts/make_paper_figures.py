@@ -144,6 +144,42 @@ def noise_figure() -> None:
     plt.close(fig)
 
 
+# Per-scene cost of honest poses (reference poses + VGGT init minus VGGT poses, no prior, test poses
+# refined), from docs/results/raw/iccv/results.csv (the last session's retrained audit/dtu cells:
+# mean of three seeds at LLFF 3/9 and Mip-NeRF 360 12/24, seed 0 at LLFF 6 and DTU).
+PER_SCENE_COST = {"dtu": {"scan103": {"3": -0.63, "6": 0.67, "9": 0.61}, "scan110": {"3": 0.13, "6": 0.19, "9": 1.3}, "scan114": {"3": -0.13, "6": 0.79, "9": 2.33}, "scan21": {"3": -0.67, "6": 0.84, "9": 2.3}, "scan30": {"3": -2.57, "6": 1.96, "9": 2.23}, "scan31": {"3": 0.07, "6": 1.03, "9": 1.02}, "scan34": {"3": -0.32, "6": 1.45, "9": 2.29}, "scan38": {"3": -0.56, "6": 1.02, "9": 2.07}, "scan40": {"3": -2.42, "6": -0.65, "9": 0.82}, "scan41": {"3": 0.18, "6": 0.96, "9": 1.72}, "scan45": {"3": 0.66, "6": 1.61, "9": 2.89}, "scan55": {"3": -0.47, "6": 1.35, "9": 3.21}, "scan63": {"3": -0.72, "6": 1.35, "9": 1.89}, "scan8": {"3": -0.05, "6": 0.47, "9": 1.48}, "scan82": {"3": -1.41, "6": -1.54, "9": 3.08}}, "llff": {"fern": {"3": 0.24, "6": 1.45, "9": 2.1}, "flower": {"3": -0.41, "6": 1.01, "9": 1.12}, "fortress": {"3": 0.3, "6": 0.77, "9": 1.9}, "horns": {"3": 0.02, "6": 0.95, "9": 1.55}, "leaves": {"3": -1.51, "6": -0.91, "9": -1.31}, "orchids": {"3": -1.32, "6": -1.65, "9": -1.34}, "room": {"3": 0.2, "6": 1.88, "9": 0.86}, "trex": {"3": -0.42, "6": 1.23, "9": 1.83}}, "mipnerf360": {"bicycle": {"12": 1.21, "24": 2.27}, "bonsai": {"12": 0.09, "24": 0.46}, "counter": {"12": 0.36, "24": 1.47}, "garden": {"12": 0.96, "24": 1.78}, "kitchen": {"12": 1.31, "24": 2.36}, "room": {"12": 1.86, "24": 2.19}, "stump": {"12": 0.37, "24": 2.46}}}
+
+
+def per_scene_cost_figure() -> None:
+    """Small multiples: one thin line per scene, dataset mean in blue, two LLFF exceptions in aqua."""
+    panels = [("LLFF", "llff", [3, 6, 9]), ("Mip-NeRF 360", "mipnerf360", [12, 24]), ("DTU", "dtu", [3, 6, 9])]
+    fig, axes = plt.subplots(1, 3, figsize=(3.4, 1.75), sharey=True,
+                             gridspec_kw={"width_ratios": [3, 2.2, 3], "wspace": 0.08})
+    for ax, (title, key, views) in zip(axes, panels):
+        x = np.arange(len(views))
+        scenes = PER_SCENE_COST[key]
+        ax.axhline(0, color="#c2c2c2", lw=0.8, zorder=1)
+        for s, v in scenes.items():
+            y = [v[str(n)] if str(n) in v else v[n] for n in views]
+            hi = key == "llff" and s in ("leaves", "orchids")
+            ax.plot(x, y, color=AQUA if hi else "#b9b9b9", lw=1.1 if hi else 0.8, zorder=3 if hi else 2)
+        if key == "llff":
+            ax.text(1, -2.05, "leaves, orchids", fontsize=5.5, color=MUTED, ha="center", va="top")
+        mean = [np.mean([v[str(n)] if str(n) in v else v[n] for v in scenes.values()]) for n in views]
+        ax.plot(x, mean, color=BLUE, lw=2, marker="o", ms=3.5, mec="white", mew=0.8, zorder=4)
+        ax.set_xticks(x, [str(n) for n in views])
+        ax.set_xlim(-0.3, len(views) - 0.4)
+        ax.set_title(title, fontsize=8, color=INK)
+        ax.grid(axis="y", color=GRID, lw=0.6, zorder=0)
+        ax.tick_params(length=0)
+        for sp in ("top", "right"):
+            ax.spines[sp].set_visible(False)
+    axes[1].set_xlabel("training views")
+    axes[0].set_ylabel("cost per scene (dB)")
+    fig.savefig(OUT / "per_scene_cost.pdf", bbox_inches="tight", pad_inches=0.02)
+    plt.close(fig)
+
+
 def prior_gain_figure() -> None:
     """ΔPSNR of each prior over no prior, VGGT poses + VGGT init.
 
@@ -298,6 +334,7 @@ if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     pose_cost_figure()
     noise_figure()
+    per_scene_cost_figure()
     prior_gain_figure()
     renders_figure()
     scene_map_figure()

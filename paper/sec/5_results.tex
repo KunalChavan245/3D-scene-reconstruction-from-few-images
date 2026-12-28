@@ -146,7 +146,7 @@ Absolute DTU accuracy (5 to 7\,mm) is high because of floaters, so the geometry 
 \end{figure}
 
 The controlled perturbations confirm that the same error costs more with more views (\cref{fig:noise}): a random $0.3°$ rotation error costs $0.38$, $2.18$ and $2.82$\dB at 3, 6 and 9 LLFF views and $1.07$ and $2.60$\dB at 12 and 24 Mip-NeRF 360 views.
-Training-pose refinement recovers most of an injected error (a $1°$ rotation error at 24 views costs $4.34$\dB fixed and $1.73$\dB refined), and unrefined test scores exaggerate every cost.
+Training-pose refinement recovers most of an injected error ($4.34\to1.73$\dB for $1°$ at 24 views).
 But VGGT's errors cost far less than random errors of their size: at 9 LLFF views its $0.23°$ error costs $0.84$\dB, less than a random $0.1°$ error ($1.19$\dB), and at 24 Mip-NeRF 360 views its $0.64°$ error costs less than a random $0.3°$ one ($1.86$ \vs $2.60$\dB).
 
 \emph{Agreement between cameras explains the focal part only.}
@@ -159,7 +159,12 @@ We test this by unprojecting the initial cloud through the perturbed cameras, an
 The main test rejects it: with the initial cloud unprojected through the perturbed cameras the cost is unchanged ($3.41\to3.32$\dB for a $0.3°$ rotation error and $3.19\to3.09$\dB for 3\% translation at 9 LLFF views; $2.63\to2.66$ and $4.87\to5.01$\dB at 24 Mip-NeRF 360 views; each paired with its own control, whose two clouds differ by at most $0.12$\dB), far above the half we had required.
 In the reverse case, VGGT's poses with a cloud that agrees with the exact cameras lose only $0.22$ and $0.18$\dB, between our thresholds for support and rejection.
 So two explanations are tested and rejected: agreement between cameras (except for a shared focal error) and agreement between poses and initial geometry.
-Why VGGT's errors are cheap remains open; what the experiments do show is that a pose error in degrees does not predict the loss in quality, so pose accuracy alone is a poor proxy for how an estimator will do in reconstruction.
+\emph{Image-space error (exploratory, post hoc).}
+After these results we tested one more predictor, with its criterion written down before any number was computed: the symmetric epipolar distance, in pixels, of COLMAP's feature tracks under the estimated cameras, which lets rotation, translation and focal errors cancel.
+Over the perturbed camera sets and VGGT's cameras, it ranks the PSNR cost far better than rotation in degrees (Spearman $\rho=0.63$ to $0.83$ \vs $0.05$ to $0.58$), best of the candidates in all five settings.
+On LLFF, VGGT's errors are small in the image ($0.6$\,px against $1.5$\,px for a random $0.3°$ rotation), so its rotation, translation and focal errors partly cancel.
+The criterion is met only in part: a fit on the perturbed sets still overestimates VGGT's cost in every setting ($1.61$ predicted \vs $0.87$\dB at 9 LLFF views), halves the error of the degree fit only at 24 Mip-NeRF 360 views, and on Mip-NeRF 360 VGGT's image-space error is as large as the random noise's although it costs less.
+So VGGT's low cost is only partly explained; what the experiments do show is that pose error in degrees is a poor predictor of reconstruction quality, and image-space error a much better one.
 
 \subsection{Refining the training poses}
 \label{sec:poseopt}
@@ -190,7 +195,7 @@ Why VGGT's errors are cheap remains open; what the experiments do show is that a
 
 Refining the training cameras jointly with the Gaussians, for both pose sources (\cref{tab:poseopt}), shrinks the cost of honest poses by about two thirds on Mip-NeRF 360 ($0.87\to0.29$ and $1.78\to0.53$\dB), while VGGT's rotation error drops only from $0.77°$ to $0.69°$ at 12 views and from $0.64°$ to $0.56°$ at 24: the cameras become consistent with the reconstruction, not with COLMAP.
 On LLFF at 3 views both pose sources gain the same $0.32$ to $0.40$\dB, so there it is a general improvement rather than a fix for pose errors.
-On DTU it gains $0.32$, $1.06$ and $2.48$\dB for VGGT poses but only $0.01$ to $0.21$\dB for the calibrated reference poses, so with both refined VGGT poses lead in PSNR at every view count ($20.66$ \vs $19.87$, $22.25$ \vs $21.97$, $26.15$ \vs $25.82$).
+On DTU it gains $0.32$, $1.06$ and $2.48$\dB for VGGT poses but only $0.01$ to $0.21$\dB for the calibrated reference poses, so with both refined VGGT poses lead in PSNR at every view count ($20.66$ \vs $19.87$, $22.25$ \vs $21.97$, $26.15$ \vs $25.82$), but only after test-pose refinement; without it the reference poses are ahead by $0.5$ to $2.5$\dB.
 They do not lead in geometry: Chamfer is $3.67$ \vs $3.48$, $3.52$ \vs $3.22$ and $3.50$ \vs $3.13$\,mm, and training-pose refinement makes Chamfer worse at 6 and 9 views for both pose sources (\eg $2.88\to3.13$\,mm for reference poses at 9 views), another case where image metrics and geometry disagree.
 
 \emph{Misregistration explains about 0.1\,dB.}

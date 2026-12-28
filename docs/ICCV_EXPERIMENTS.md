@@ -277,8 +277,8 @@ PSNR gain at 3v under VGGT poses), with surface points and their distance to the
 renders of COLMAP vs VGGT poses for LLFF fern 3/9v, Mip-NeRF 360 garden 12/24v and stump 24v; training times
 for every run; VGGT and mono-depth inference times (GPU, one scene per setting).
 
-### lambda360: depth-prior weight at Mip-NeRF 360, 12 views (56 runs, seed 0)
-VGGT poses, mono and VGGT depth, λ ∈ {0.05, 0.2, 0.8, 3.2}.
+### lambda360: depth-prior weight at Mip-NeRF 360, 12 views (49 runs, seed 0)
+VGGT poses, mono and VGGT depth, λ ∈ {0.05, 0.2, 0.8, 3.2} (VGGT depth at 0.05 comes from part conf).
 - **Prediction** (from LLFF 3v): both priors peak at λ 0.2–0.8, their best PSNR is within 0.15 dB of each
   other, and VGGT depth is better or equal on SSIM/LPIPS.
 - **Counts against "the priors tie at tuned weights"**: the best-λ PSNRs differ by more than 0.3 dB.

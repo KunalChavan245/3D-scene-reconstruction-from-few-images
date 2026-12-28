@@ -33,8 +33,9 @@ PATCH = 14
 SHORT = 448
 
 
-def run_name(n_views: int, seed: int = 0, mode: str = "aspect") -> str:
-    return f"{RUN_PREFIX}_{n_views}v_seed{seed}" + ("" if mode == "aspect" else f"_{mode}")
+def run_name(n_views: int, seed: int = 0, mode: str = "aspect", background: str = "black") -> str:
+    return (f"{RUN_PREFIX}_{n_views}v_seed{seed}" + ("" if mode == "aspect" else f"_{mode}")
+            + ("" if background == "black" else f"_bg{background}"))
 
 
 def input_size(width: int, height: int, mode: str = "aspect") -> tuple[int, int, float]:
@@ -86,8 +87,17 @@ def intrinsics_to_ours(K_norm: np.ndarray, geo: dict, width: int, height: int) -
 
 def covariance_to_scale_quat(cov: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
     """(G, 3, 3) symmetric PSD -> log scales (G, 3) and unit quaternions (G, 4, wxyz)."""
+    device = cov.device
+    # On the CPU, in chunks: CUDA's batched eigh (cusolver) fails on AnySplat's ~650k matrices
+    # (CUSOLVER_STATUS_INVALID_VALUE); 3x3 eigh on the CPU takes about a second for that many.
+    cov = cov.detach().double().cpu()
     cov = 0.5 * (cov + cov.transpose(-1, -2))
-    evals, evecs = torch.linalg.eigh(cov.double())
+    bad = ~torch.isfinite(cov).flatten(1).all(dim=1)
+    if bad.any():
+        cov[bad] = torch.eye(3, dtype=cov.dtype) * 1e-12
+    parts = [torch.linalg.eigh(c) for c in cov.split(200_000)]
+    evals = torch.cat([e for e, _ in parts]).to(device)
+    evecs = torch.cat([v for _, v in parts]).to(device)
     evals = evals.clamp(min=1e-20)
     det = torch.linalg.det(evecs)
     evecs[..., :, 0] *= torch.sign(det)[..., None]  # proper rotation
@@ -125,9 +135,36 @@ def covariance_to_scale_quat(cov: torch.Tensor) -> tuple[torch.Tensor, torch.Ten
     return (0.5 * torch.log(evals)).float(), q.float()
 
 
-def gaussians_to_params(means, covariances, harmonics, opacities, sh_degree: int = 3) -> dict[str, torch.Tensor]:
-    """AnySplat's (single-batch) Gaussians -> our raw parameter layout."""
-    log_scales, quats = covariance_to_scale_quat(covariances)
+def _xyzw_to_matrix(q: torch.Tensor) -> torch.Tensor:
+    """AnySplat's quaternion convention (x, y, z, w; its build_covariance) -> rotation matrices."""
+    q = q / q.norm(dim=-1, keepdim=True)
+    x, y, z, w = q.unbind(-1)
+    return torch.stack([1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w),
+                        2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w),
+                        2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)], -1).view(*q.shape[:-1], 3, 3)
+
+
+def scale_quat_matches_covariance(scales, rotations, covariances, n: int = 4096, rtol: float = 1e-3) -> bool:
+    """True if AnySplat's own scales and (x, y, z, w) rotations rebuild its covariances (checked on a sample)."""
+    idx = torch.linspace(0, scales.shape[0] - 1, min(n, scales.shape[0]), device=scales.device).long()
+    s, R, C = scales[idx].double(), _xyzw_to_matrix(rotations[idx].double()), covariances[idx].double()
+    rebuilt = R @ torch.diag_embed(s * s) @ R.transpose(-1, -2)
+    ok = torch.isfinite(C).all() and torch.isfinite(rebuilt).all()
+    return bool(ok and ((rebuilt - C).abs().amax(dim=(-1, -2)) <= rtol * C.abs().amax(dim=(-1, -2)) + 1e-12).all())
+
+
+def gaussians_to_params(means, covariances, harmonics, opacities, sh_degree: int = 3,
+                        scales=None, rotations=None) -> dict[str, torch.Tensor]:
+    """AnySplat's (single-batch) Gaussians -> our raw parameter layout.
+
+    AnySplat renders from ``covariances``. If its ``scales`` / ``rotations`` (x, y, z, w) rebuild them, they are
+    used directly (exact, no eigendecomposition); otherwise the covariances are decomposed."""
+    if scales is not None and rotations is not None and scale_quat_matches_covariance(scales, rotations, covariances):
+        log_scales = torch.log(scales.double().clamp(min=1e-30)).float()
+        q = rotations / rotations.norm(dim=-1, keepdim=True)
+        quats = torch.cat([q[..., 3:], q[..., :3]], dim=-1).float()  # -> (w, x, y, z), gsplat's order
+    else:
+        log_scales, quats = covariance_to_scale_quat(covariances)
     d_sh = harmonics.shape[-1]
     n_keep = min(d_sh, (sh_degree + 1) ** 2)
     sh = harmonics[..., :n_keep].transpose(-1, -2)  # (G, n_keep, 3)

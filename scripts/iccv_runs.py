@@ -50,7 +50,7 @@ import sys
 import threading
 import time
 import zipfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -93,6 +93,7 @@ class Job:
     init: str | None = None
     over: dict = field(default_factory=dict)  # ExperimentConfig overrides
     mode: str = "aspect"  # anysplat
+    background: str = "black"  # anysplat scoring background
 
     def cfg(self) -> ExperimentConfig:
         kw = dict(pose_source=self.pose, depth_prior=self.prior, n_views=self.views, seed=self.seed, **self.over)
@@ -105,7 +106,8 @@ class Job:
             c = ExperimentConfig(pose_source=self.pose, init="prior" if self.pose == "colmap" else "auto", n_views=self.views)
             return output_dir(work, self.dataset, self.scene, f"{c.run_name()}_{METHOD_TAG}")
         if self.kind == "anysplat":
-            return output_dir(work, self.dataset, self.scene, anysplat_run_name(self.views, mode=self.mode))
+            return output_dir(work, self.dataset, self.scene, anysplat_run_name(self.views, mode=self.mode,
+                                                                                  background=self.background))
         return output_dir(work, self.dataset, self.scene, self.cfg().run_name())
 
     def minutes(self) -> float:
@@ -143,7 +145,7 @@ def command(job: Job, a, smoke: bool = False, work: Path | None = None) -> list[
                 "--fsgs-dir", str(a.fsgs_dir), "--fsgs-python", str(a.fsgs_python),
                 *(["--iterations", "300", "--pose-refine-steps", "20"] if smoke else [])]
     return [str(a.anysplat_python), str(HERE / "run_anysplat.py"), *common, "--views", str(job.views),
-            "--anysplat-dir", str(a.anysplat_dir), "--mode", job.mode, "--self-check",
+            "--anysplat-dir", str(a.anysplat_dir), "--mode", job.mode, "--self-check", "--background", job.background,
             *(["--pose-refine-steps", "20"] if smoke else [])]
 
 
@@ -183,6 +185,7 @@ def build_parts(test: bool) -> dict[str, list[Job]]:
     P["anysplat"] = ([Job("anysplat", "anysplat", d, s, n, pose="anysplat") for d, n in SETTINGS + DTU_SETTINGS for s in scenes(d, test)]
                      + [Job("anysplat", "anysplat", d, s, n, pose="anysplat", mode="crop")
                         for d, n in [("llff", 3), ("mipnerf360", 12)] for s in scenes(d, test)])
+    P["anysplat_white"] = [replace(j, part="anysplat_white", background="white") for j in P["anysplat"]]
     P["geometry"] = []
     key = [("llff", 3), ("llff", 9), ("mipnerf360", 12), ("mipnerf360", 24)]
     P["seeds"] = (grid("seeds", key, (1, 2), pose="colmap", init="prior", over=dict(split_eval=True))
@@ -192,7 +195,7 @@ def build_parts(test: bool) -> dict[str, list[Job]]:
     return P
 
 
-ORDER = ["audit", "noise", "dtu", "conf", "recipe", "fsgs", "anysplat", "geometry", "corr", "seeds"]
+ORDER = ["audit", "noise", "dtu", "conf", "recipe", "fsgs", "anysplat", "anysplat_white", "geometry", "corr", "seeds"]
 
 
 class Driver:
@@ -296,14 +299,14 @@ class Driver:
     def run_part(self, part: str, jobs: list[Job]) -> None:
         a = self.a
         self.current = part
-        per_gpu = 1 if part == "anysplat" else a.per_gpu
+        per_gpu = 1 if part.startswith("anysplat") else a.per_gpu
         if part == "geometry":
             self.geometry()
             return
         if part == "fsgs" and not a.fsgs_ok:
             self.status[part] = "skipped (FSGS install failed)"
             return
-        if part == "anysplat" and not a.anysplat_ok:
+        if part.startswith("anysplat") and not a.anysplat_ok:
             self.status[part] = "skipped (AnySplat install failed)"
             return
         if not jobs:
@@ -407,7 +410,7 @@ class Driver:
             for j in jobs:
                 k = f"{j.kind}:{j.dataset}:{j.views}"
                 mins += (measured[k] * 2 / 1.6) if k in measured else j.minutes()
-            per = 8 if part == "anysplat" else 16
+            per = 8 if part.startswith("anysplat") else 16
             h = mins / per / 60
             tot += h
             lines.append(f"| {part} | {len(jobs)} | {h:.2f} | ${h * a.full_rate:.2f} |")

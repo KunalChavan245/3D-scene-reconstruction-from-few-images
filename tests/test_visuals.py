@@ -43,7 +43,7 @@ def test_rule_panels_and_video(tmp_path, monkeypatch):
             d = tmp_path / "outputs/llff" / s / run
             (d / "renders").mkdir(parents=True)
             per = [{"name": scene.names[i], "psnr": psnr} for i in split["test"]]
-            (d / "results.json").write_text(json.dumps({"metrics": {"psnr": psnr, "per_image": per}, "resolution": [scene.width, scene.height],
+            (d / "results.json").write_text(json.dumps({"metrics": {"psnr": psnr}, "per_image": per, "resolution": [scene.width, scene.height],
                                                         "test_cameras": {"w2c": scene.w2c[split["test"]].tolist(), "K": scene.K[split["test"]].tolist()}}))
             for i in split["test"]:
                 Image.fromarray(np.zeros((scene.height, scene.width, 3), np.uint8)).save(d / "renders" / f"{Path(scene.names[i]).stem}.png")

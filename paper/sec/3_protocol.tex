@@ -12,7 +12,7 @@ Test views are rendered at their COLMAP poses, which live in the same frame as t
 
 \paragraph{Honest protocol (VGGT poses).}
 VGGT~\cite{wang2025vggt} is run once on the $N$ training images only (resized to a 518-pixel longest side, both sides multiples of 14, no crop).
-Its cameras become the training cameras, its intrinsics are rescaled to the training resolution, and the Gaussians start from its unprojected depth maps (pixels below the 30th confidence percentile dropped, at most $10^5$ points; ``VGGT init'').
+Its cameras become the training cameras, its intrinsics are rescaled to the training resolution, and the Gaussians start from its unprojected depth maps (pixels below the 30th confidence percentile dropped, at most 100{,}000 points; ``VGGT init'').
 No full-view information enters training.
 For evaluation, the reference test cameras must be expressed in VGGT's frame.
 We fit a similarity transform $(s, R, t)$ between the COLMAP and VGGT training cameras and apply it to the COLMAP test cameras.

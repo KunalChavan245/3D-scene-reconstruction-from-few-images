@@ -1,0 +1,89 @@
+% Four-page workshop version of the paper (main text <= 4 pages, references excluded).
+% Meant for workshops without proceedings, so the full paper stays eligible
+% for a main-track venue (CVF counts reviewed workshop papers over 4 pages as
+% publications).
+%
+% Two switches, set here or from the command line (see build.sh):
+%   \def\template{cvpr}   CVPR two-column style   |  \def\template{iclr}  ICLR 2027 style
+%   \def\anon{1}          anonymous build (no names, no repository link)
+% Everything else (text, tables, figure) is shared.
+%
+% Build all four variants:  bash build.sh
+% Build one by hand:        pdflatex main && bibtex main && pdflatex main && pdflatex main
+
+\providecommand{\template}{cvpr}
+\providecommand{\anon}{0}
+\newif\ifanon \if1\anon\anontrue\fi
+\def\tmplcvpr{cvpr}\def\tmpliclr{iclr}
+
+% Workshop name for the ICLR running header once one is chosen, e.g.
+% "Presented at the ICLR 2027 Workshop on ...". Empty prints no header text.
+\providecommand{\workshopheader}{}
+% Anonymised repository link for anonymous builds (leave empty to omit the link).
+\providecommand{\anonrepourl}{}
+
+\ifx\template\tmpliclr
+  \documentclass{article}
+  \usepackage{iclr2027_conference,times}
+  \ifanon\else\iclrfinalcopy\fi
+  \usepackage[colorlinks,allcolors=blue!60!black]{hyperref}
+  \usepackage{url}
+  \usepackage[capitalize]{cleveref}
+  \usepackage{xspace}
+  \makeatletter
+  \DeclareRobustCommand\onedot{\futurelet\@let@token\@onedot}
+  \def\@onedot{\ifx\@let@token.\else.\null\fi\xspace}
+  \makeatother
+  \def\eg{\emph{e.g}\onedot}\def\ie{\emph{i.e}\onedot}
+  \def\vs{\emph{vs}\onedot}\def\etal{\emph{et al}\onedot}
+  \let\cite\citep
+  \newcommand{\figwidth}{0.72\linewidth}
+\else
+  \documentclass[10pt,twocolumn,letterpaper]{article}
+  \ifanon
+    \usepackage[review]{cvpr}
+    \def\paperID{*****}
+  \else
+    \usepackage[pagenumbers]{cvpr}
+  \fi
+  \usepackage{xspace}
+  \definecolor{cvprblue}{rgb}{0.21,0.49,0.74}
+  \usepackage[breaklinks,colorlinks,allcolors=cvprblue]{hyperref}
+  \def\confName{CVPR}
+  \def\confYear{2027}
+  \newcommand{\figwidth}{\linewidth}
+\fi
+
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{makecell}
+\usepackage{adjustbox}
+\usepackage{newunicodechar}
+\newunicodechar{°}{\ensuremath{^\circ}}
+\usepackage{microtype}
+\newcommand{\dB}{\,dB\xspace}
+
+\title{Honest Poses Cost More as Views Are Added:\\A Hidden Gap in Few-View Gaussian Splatting Evaluation}
+
+\ifx\template\tmpliclr
+  \author{Kunal Chavan \\ University of Massachusetts Amherst \\ \texttt{kchavan@umass.edu}}
+\else
+  \author{Kunal Chavan\\University of Massachusetts Amherst\\{\tt\small kchavan@umass.edu}}
+\fi
+
+\begin{document}
+\maketitle
+\ifx\template\tmpliclr\lhead{\workshopheader}\fi
+
+\input{body}
+
+\ifx\template\tmpliclr
+  \bibliographystyle{iclr2027_conference}
+  \bibliography{workshop}
+\else
+  {\small
+  \bibliographystyle{ieeenat_fullname}
+  \bibliography{workshop}}
+\fi
+
+\end{document}

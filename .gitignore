@@ -19,3 +19,6 @@ paper/*.fdb_latexmk
 paper/*.fls
 paper/*.synctex.gz
 paper/*.brf
+paper/main-review.*
+!paper/main-review.tex
+paper/build/

@@ -253,6 +253,61 @@ At their best weights the two priors are tied in PSNR ($18.18$ \vs $18.11$, abou
 VGGT depth is better in SSIM and LPIPS at every $\lambda\ge0.05$, and the gap widens with $\lambda$: the monocular prior's SSIM falls from $0.598$ to $0.576$ between $0.05$ and $3.2$ while VGGT depth stays near $0.62$, which suggests that a strong monocular prior blurs structure the multi-view prior preserves.
 The fair statement is therefore that, at 3 LLFF views with VGGT poses, the two priors are tied in PSNR at their best weights and the multi-view prior is better perceptually. We swept $\lambda$ only at 3 LLFF views; the gains and rankings at other settings in \cref{tab:priors} use $\lambda=0.05$.
 
+\subsection{Depth priors with matched initialisation}
+\label{sec:priors_table}
+\begin{table}[H]
+  \centering
+  \small
+  \setlength{\tabcolsep}{3.5pt}
+  \resizebox{\linewidth}{!}{\begin{tabular}{@{}l c ccc ccc@{}}
+    \toprule
+    & & \multicolumn{3}{c}{VGGT poses: $\Delta$PSNR} & \multicolumn{3}{c}{Ref.\ poses, VGGT init: $\Delta$} \\
+    \cmidrule(lr){3-5}\cmidrule(l){6-8}
+    Setting & none & mono & VGGT & conf. & mono & VGGT & conf. \\
+    \midrule
+    LLFF 3v & 17.17 & \textbf{+0.67} & +0.54 & +0.19 & \textbf{+0.96} & +0.73 & +0.45 \\
+    LLFF 6v & 20.04 & \textbf{+0.51} & +0.43 & +0.12 & \textbf{+0.70} & +0.32 & +0.21 \\
+    LLFF 9v & 21.61 & \textbf{+0.31} & +0.17 & +0.08 & \textbf{+0.33} & +0.14 & +0.09 \\
+    360 12v & 17.42 & \textbf{+0.24} & +0.09 & +0.03 & \textbf{+0.23} & +0.14 & +0.02 \\
+    360 24v & 20.33 & \textbf{+0.17} & +0.13 & +0.03 & \textbf{+0.11} & +0.01 & $-0.05$ \\
+    \bottomrule
+  \end{tabular}}
+  \caption{\textbf{Depth priors with matched initialisation.} PSNR gain of each prior over the same setting without a prior (three seeds, $\lambda=0.05$). ``none'': VGGT-pose PSNR without a prior. conf.: VGGT depth weighted by VGGT's confidence.}
+  \label{tab:priors}
+\end{table}
+
+\subsection{Second pose estimator and second method}
+\label{sec:robust}
+\begin{table}[H]
+  \centering
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \resizebox{\linewidth}{!}{\begin{tabular}{@{}l ccc@{}}
+    \toprule
+    & \multicolumn{3}{c}{Cost of honest poses, refined (not refined)} \\
+    \cmidrule(l){2-4}
+    Setting & Ours, VGGT & Ours, DA3$^\ast$ & FSGS, VGGT$^\ast$ \\
+    \midrule
+    LLFF 3v & $-0.37$ (0.60) & 0.04 (0.92) & 0.64 (1.90) \\
+    LLFF 9v & 0.93 (2.93) & 0.97 (2.48) & 1.24 (3.69) \\
+    360 12v & 0.88 (2.27) & 0.83 (1.68) & 0.76 (2.22) \\
+    360 24v & 1.82 (4.72) & 1.87 (3.38) & 1.57 (4.76) \\
+    DTU 3v  & $-0.59$ (0.69)$^\ast$ & -- & $-0.95$ (0.63) \\
+    \bottomrule
+  \end{tabular}}
+  \caption{\textbf{A second honest pose estimator and a second method.} Depth Anything 3 replaces VGGT for the honest poses and the initial points (its control uses COLMAP poses with the DA3 cloud); FSGS replaces our 3DGS pipeline with the same cameras and VGGT cloud. $^\ast$Seed 0.}
+  \label{tab:robust}
+\end{table}
+
+\subsection{Why confidence weighting hurts}
+\label{sec:conf}
+Weighting VGGT depth by VGGT's own confidence is below uniform weighting in every setting.
+We hypothesised that VGGT is confident where a point is seen by several views, which are already constrained by the photometric loss, so confidence weighting moves the depth supervision away from where it is needed.
+The predictions fixed in advance hold.
+The lowest-confidence fifth of pixels is seen by no other training view 50\% (LLFF 3v) and 33\% (Mip-NeRF 360 12v) of the time, the highest fifth only 4\% and 6\%.
+Inverting the weights (same mean) helps slightly ($+0.08$ and $+0.03$\dB over uniform, against $-0.31$ and $-0.12$\dB for confidence weighting), and shuffling them is neutral ($+0.02$, $-0.02$\dB), so the harm comes from where the weight falls, not from its total.
+This is correlational evidence plus an intervention, not proof.
+
 \subsection{Prior gains and per-scene help/hurt map}
 \label{sec:scenes}
 \begin{figure}[H]
@@ -278,6 +333,23 @@ Confidence weighting keeps most of VGGT depth's gain only on LLFF room ($+0.83$ 
 
 \emph{We cannot yet tie these patterns to scene types.} With 15 scenes, each carrying several overlapping tags (foliage, thin structures, reflective, textureless, indoor/outdoor), every tag covers between one and seven scenes, and the tags we assigned do not predict the pattern: the only textureless scene on each dataset is called ``room'', yet LLFF room has the largest monocular gains under VGGT poses ($+1.14$, $+1.19$\dB at 3 and 6 views) while Mip-NeRF 360 room has almost none ($-0.02$, $+0.08$\dB), and the seven foliage scenes span gains from $+0.04$ to $+1.06$\dB.
 A scene-type claim would need region-level labels and more scenes.
+
+\begin{figure*}[t]
+  \centering
+  % figures/error_maps.pdf: paper/scripts/make_visual_figures.py from paper_visuals.zip (project files).
+  \IfFileExists{figures/error_maps.pdf}{\includegraphics[width=\linewidth]{figures/error_maps.pdf}}{\fbox{\parbox[c][0.3\linewidth][c]{0.95\linewidth}{\centering\pending{: reference vs honest renders with error maps, fern 3v/9v, garden 12v/24v, stump 24v}}}}
+  \caption{\textbf{Reference \vs honest renders at low and high view counts}, with per-pixel absolute error on one colour scale (no prior, same VGGT initial points, test poses refined, seed 0, middle test view; PSNR of that view). Fern at 9 views is the failure case of \cref{sec:failure}.}
+  \label{fig:error_maps}
+\end{figure*}
+
+\subsection{A failure case: accurate poses that still cost 2\,dB}
+\label{sec:failure}
+The largest honest-pose cost on LLFF is on fern at 9 views ($2.19$\dB, matched init, test poses refined, seed 0), yet fern's VGGT cameras are the most accurate in the dataset by every pose measure: $0.08°$ rotation error, $1.2\%$ centre error, $0.2\%$ focal error and $0.49$\,px mean epipolar error.
+No pose-error threshold in degrees would flag this scene.
+The cost is not specific to VGGT: random rotation noise of the same image-space size ($0.10°$, $0.49$\,px) costs $1.97$\dB on the same scene, and a $1\%$ translation error ($0.50$\,px) $1.86$\dB.
+On fern at 9 views, half a pixel of camera error is enough to lose about 2\dB, more than on any other LLFF scene with similar pixel error (\eg room: $0.47$\,px, $1.19$\dB).
+We do not know which property of the scene makes it this sensitive; fine repeated structure (fern fronds) is a plausible guess that we have not tested.
+\Cref{fig:error_maps} shows its renders: the honest error is raised along edges across the whole image rather than in one region, as a small camera offset would produce. The practical lesson is that ``the poses are accurate'' is not a sufficient argument that an honest protocol is free, and that the pixel-level error must be compared with the scene's sensitivity.
 
 \subsection{Test-camera misregistration and renders}
 \begin{table}[H]
@@ -305,7 +377,37 @@ A scene-type claim would need region-level labels and more scenes.
 The VGGT focal length differs from COLMAP's by $2.2\%$ on average; the tuned focal moves by only $0.2\%$ to $0.3\%$ on average (per image $-4.1\%$ to $+4.9\%$), and the largest gains are in room and kitchen ($+0.15$ to $+0.41$\dB). gsplat 1.5.3 gives no gradient for the intrinsics, so we tune the focal through the view matrix; a known $2\%$ focal error is recovered.
 Further renders and fly-through videos of the latest runs (the median-gap and largest-gap scene of each dataset, chosen by a rule fixed before looking) are in the repository.
 
+\section{Runtime and compute}
+\label{sec:runtime}
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabular}{@{}l c cc@{}}
+    \toprule
+    & & \multicolumn{2}{c}{Training time, median (s)} \\
+    \cmidrule(l){3-4}
+    Dataset & Views & poses fixed & poses refined \\
+    \midrule
+    LLFF & 3 & 113 & 147 \\
+         & 6 & 148 & 173 \\
+         & 9 & 163 & 192 \\
+    Mip-NeRF 360 & 12 & 163 & 263 \\
+                 & 24 & 192 & 297 \\
+    DTU & 3 & 88 & 126 \\
+        & 6 & 89 & 136 \\
+        & 9 & 98 & 150 \\
+    \bottomrule
+  \end{tabular}
+  \caption{\textbf{Training time of our 3DGS pipeline} (10k iterations, gsplat 1.5.3), from the \texttt{train\_seconds} that each run logs, over the 1{,}339 timed runs of the last session (FSGS and AnySplat runs log no time) ($8\times$ RTX 4090, two runs per GPU at a time, so a dedicated GPU would be faster). ``poses refined'': training-pose refinement. Pose perturbation runs included.}
+  \label{tab:runtime}
+\end{table}
+\noindent Training time excludes scoring and test-pose refinement; the logged wall time per run, including both, had a median of $2.9$ (DTU) to $5.9$\,min (split-image audit) per part of that session.
+The priors are cheap by comparison: timed afterwards on one RTX 4090 for six scene/view settings, VGGT-1B inference takes $0.14$\,s for 3 views, $0.35$--$0.41$\,s for 9--12 and $0.99$\,s for 24 (peak memory $7.2$--$9.9$\,GB), and Depth Anything V2 depth for all training views $0.11$--$0.70$\,s, both excluding model loading.
+Not logged, and so not reported: COLMAP, FSGS and AnySplat run times, and DTU Chamfer scoring (CPU).
+All experiments ran on rented $8\times$ RTX 4090 machines; no run needed more than one GPU or more than 24\,GB.
+
 \section{Reproducibility}
-% The review build (\usepackage[review]{cvpr}) prints \anonrepourl (set in main.tex) instead of the GitHub link.
-Code, splits, run scripts and every aggregated table are at \iftoggle{cvprfinal}{\url{https://github.com/KunalChavan245/3D-scene-reconstruction-from-few-images}}{\ifx\anonrepourl\empty\TODO{set \texttt{\textbackslash anonrepourl} in main.tex to an anonymised copy of the repository}\else\url{\anonrepourl}\fi}.
+% The review build (\usepackage[review]{cvpr}) does not print the public GitHub link (CVF rule:
+% no link to the public codebase during review); the code goes in the supplementary zip instead.
+Code, splits, run scripts and every aggregated table are \iftoggle{cvprfinal}{at \url{https://github.com/KunalChavan245/3D-scene-reconstruction-from-few-images}}{in the anonymised code archive in the supplementary material, and will be made public}.
 Each run writes its configuration, per-image metrics before and after test-pose refinement, the test cameras and the VGGT pose error to a \texttt{results.json}.

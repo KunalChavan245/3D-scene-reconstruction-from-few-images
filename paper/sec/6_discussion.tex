@@ -14,9 +14,8 @@ Our results suggest six practices for few-view evaluation:
 Our code computes all of these, and the honest recipe of \cref{sec:baselines} is a baseline for honest-protocol methods to beat.
 
 \paragraph{COLMAP is the reference.}
-Both the pose errors and the test cameras come from full-view COLMAP, which is itself not exact at the $0.1°$ level.
-The cost we report is therefore the cost \emph{under the standard evaluation geometry}; on DTU, where the reference is the robot-arm calibration, the same trend appears.
-The focal-length check (\cref{sec:poseopt}) used one seed and one setting, and tunes neither distortion nor principal point.
+Pose errors and test cameras come from full-view COLMAP, itself not exact at the $0.1°$ level, so we measure the cost \emph{under the standard evaluation geometry}; on DTU, with the robot-arm calibration as reference, the trend is the same.
+The focal check (\cref{sec:poseopt}) used one seed and tunes neither distortion nor principal point.
 
 \paragraph{Remaining limitations.}
 \begin{enumerate*}[label=(\roman*)]
@@ -25,16 +24,11 @@ The focal-length check (\cref{sec:poseopt}) used one seed and one setting, and t
   \item \emph{Geometry on DTU only}, with high absolute accuracy errors from floaters, so the comparisons are relative.
   \item \emph{The recipe} was tuned on one setting and is compared with an unmatched leaky baseline.
   \item \emph{No scene-type conclusions}: that would need region-level labels and more scenes (\cref{sec:scenes}).
+  \item \emph{Scope}: per-scene 3DGS and FSGS at 10k iterations, one feed-forward model, and no training-pose refinement at 6 and 9 LLFF views.
 \end{enumerate*}
-
-\paragraph{Scope.}
-We study per-scene 3DGS and FSGS at 10k iterations with simple depth losses, and one feed-forward model.
-Training-pose refinement was not run at 6 and 9 LLFF views.
 
 \section{Conclusion}
 \label{sec:conclusion}
 
-Measured honestly, the price of not knowing the test views' poses in few-view Gaussian splatting is close to zero at three views and grows to about 2\dB at 24 views of a 360° scene and at 9 views of a DTU object, in image quality and in geometry, although the estimated poses do not get worse.
-Test-pose refinement, initialisation, the scored part of the image and the choice of image metrics or geometry each change conclusions, and are rarely reported.
-
-\paragraph{Acknowledgements.} An AI assistant (Claude, Anthropic) was used to help draft and edit the text of this paper; the author reviewed the content and takes full responsibility for it.
+Measured honestly, the price of honest poses in few-view Gaussian splatting is close to zero at three views and grows to about 2\dB at 24 views of a 360° scene and at 9 views of a DTU object, in images and in geometry, although the estimated poses do not get worse.
+Test-pose refinement, initialisation, the scored image region and image metrics \vs geometry each change conclusions and are rarely reported.

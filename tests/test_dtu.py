@@ -134,3 +134,32 @@ def test_dtu_like_run_scores_masked_and_saves_geometry(tmp_path):
     # the geometry points of both pose sources land in the same (reference, mm) frame
     a, b = np.load(tmp_path / "colmap" / "geometry_points.npy"), np.load(tmp_path / "vggt" / "geometry_points.npy")
     assert np.linalg.norm(np.median(a, 0) - np.median(b, 0)) < 0.2 * np.linalg.norm(np.median(a, 0))
+
+
+def test_bounded_cached_chamfer_matches_unbounded_reference():
+    """distance_upper_bound + cached tree give exactly the DTUeval-python numbers (unbounded queries)."""
+    from scipy.spatial import cKDTree
+
+    from fewview3d.dtu import VOXEL_MM
+
+    rng = np.random.default_rng(3)
+    stl = _sphere(40000)
+    data = np.r_[stl[:20000] + rng.normal(scale=1.0, size=(20000, 3)), rng.uniform(-400, 400, size=(5000, 3)),
+                 stl[:3000] + rng.normal(scale=15.0, size=(3000, 3))]
+    gt = {"stl": stl, "ObsMask": np.ones((60, 60, 60), bool), "BB": np.array([[-150.0] * 3, [150.0] * 3]),
+          "Res": 5.0, "plane": np.array([0, 0, 1.0, 20.0])}
+    # reference: the pre-cache implementation, unbounded queries
+    d = voxel_downsample(data, VOXEL_MM)
+    inb = np.all((d >= gt["BB"][:1] - 60) & (d < gt["BB"][1:] + 120), axis=1)
+    d_in = d[inb]
+    g = np.around((d_in - gt["BB"][:1]) / gt["Res"]).astype(np.int64)
+    ok = np.all((g >= 0) & (g < 60), axis=1)
+    d_obs = d_in[ok][gt["ObsMask"][g[ok, 0], g[ok, 1], g[ok, 2]]]
+    above = stl[(np.c_[stl, np.ones(len(stl))] @ gt["plane"]) > 0]
+    d2s, _ = cKDTree(stl).query(d_obs)
+    s2d, _ = cKDTree(d_in).query(above)
+    acc, comp = d2s[d2s < 20].mean(), s2d[s2d < 20].mean()
+    g1 = dict(gt)
+    for workers in (1, 2):  # second call reuses the cached tree
+        r = dtu_chamfer(data, g1, workers=workers)
+        assert r["accuracy"] == acc and r["completeness"] == comp and r["chamfer"] == (acc + comp) / 2

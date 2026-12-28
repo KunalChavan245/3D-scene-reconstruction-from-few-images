@@ -1,0 +1,242 @@
+{
+  "A": {
+    "scan34": {
+      "view": "000023.png",
+      "rule_view": "test view closest to both runs' scan-mean PSNR",
+      "runs": {
+        "none": {
+          "psnr_mean": 18.828177490234374,
+          "psnr_view": 18.599802017211914,
+          "geometry": {
+            "accuracy": 4.478592840654426,
+            "completeness": 0.8730662472554644,
+            "chamfer": 2.6758295439549453,
+            "n_points": 1999983,
+            "n_points_in_obs": 1389988,
+            "plane": true
+          }
+        },
+        "mono": {
+          "psnr_mean": 20.48168525695801,
+          "psnr_view": 21.960304260253906,
+          "geometry": {
+            "accuracy": 5.942841467870729,
+            "completeness": 0.964511498725529,
+            "chamfer": 3.4536764832981293,
+            "n_points": 1999997,
+            "n_points_in_obs": 1382311,
+            "plane": true
+          }
+        }
+      }
+    }
+  },
+  "B": {
+    "llff/fern/3": {
+      "view": "IMG_4034.JPG",
+      "rule": "middle test view",
+      "colmap": {
+        "run": "pose-colmap_prior-none_3v_seed0_init-prior",
+        "psnr_mean": 18.45804500579834,
+        "psnr_view": 19.6029052734375,
+        "render_found": true
+      },
+      "vggt": {
+        "run": "pose-vggt_prior-none_3v_seed0",
+        "psnr_mean": 18.175483067830402,
+        "psnr_view": 19.521530151367188,
+        "render_found": true
+      }
+    },
+    "llff/fern/9": {
+      "view": "IMG_4034.JPG",
+      "rule": "middle test view",
+      "colmap": {
+        "run": "pose-colmap_prior-none_9v_seed0_init-prior",
+        "psnr_mean": 24.468407948811848,
+        "psnr_view": 24.92877960205078,
+        "render_found": true
+      },
+      "vggt": {
+        "run": "pose-vggt_prior-none_9v_seed0",
+        "psnr_mean": 22.27386411031087,
+        "psnr_view": 22.930681228637695,
+        "render_found": true
+      }
+    },
+    "mipnerf360/garden/12": {
+      "view": "DSC08052.JPG",
+      "rule": "middle test view",
+      "colmap": {
+        "run": "pose-colmap_prior-none_12v_seed0_init-prior",
+        "psnr_mean": 19.260299682617188,
+        "psnr_view": 20.487672805786133,
+        "render_found": true
+      },
+      "vggt": {
+        "run": "pose-vggt_prior-none_12v_seed0",
+        "psnr_mean": 18.30485252539317,
+        "psnr_view": 19.341129302978516,
+        "render_found": true
+      }
+    },
+    "mipnerf360/garden/24": {
+      "view": "DSC08052.JPG",
+      "rule": "middle test view",
+      "colmap": {
+        "run": "pose-colmap_prior-none_24v_seed0_init-prior",
+        "psnr_mean": 23.24331072966258,
+        "psnr_view": 27.185203552246094,
+        "render_found": true
+      },
+      "vggt": {
+        "run": "pose-vggt_prior-none_24v_seed0",
+        "psnr_mean": 21.43568269411723,
+        "psnr_view": 24.984243392944336,
+        "render_found": true
+      }
+    },
+    "mipnerf360/stump/24": {
+      "view": "_DSC9277.JPG",
+      "rule": "middle test view",
+      "colmap": {
+        "run": "pose-colmap_prior-none_24v_seed0_init-prior",
+        "psnr_mean": 22.304467737674713,
+        "psnr_view": 22.139312744140625,
+        "render_found": true
+      },
+      "vggt": {
+        "run": "pose-vggt_prior-none_24v_seed0",
+        "psnr_mean": 19.815004348754883,
+        "psnr_view": 19.99250030517578,
+        "render_found": true
+      }
+    }
+  },
+  "C": {
+    "train_seconds_rows": 1919,
+    "priors": [
+      {
+        "dataset": "llff",
+        "scene": "fern",
+        "views": 3,
+        "vggt_seconds_median": 0.1358044147491455,
+        "vggt_peak_gb": 7.18,
+        "mono_seconds_all_views": 0.11266684532165527,
+        "gpu": "NVIDIA GeForce RTX 4090"
+      },
+      {
+        "dataset": "llff",
+        "scene": "fern",
+        "views": 9,
+        "vggt_seconds_median": 0.362790584564209,
+        "vggt_peak_gb": 9.74,
+        "mono_seconds_all_views": 0.33083152770996094,
+        "gpu": "NVIDIA GeForce RTX 4090"
+      },
+      {
+        "dataset": "mipnerf360",
+        "scene": "garden",
+        "views": 12,
+        "vggt_seconds_median": 0.4095118045806885,
+        "vggt_peak_gb": 9.74,
+        "mono_seconds_all_views": 0.36596250534057617,
+        "gpu": "NVIDIA GeForce RTX 4090"
+      },
+      {
+        "dataset": "mipnerf360",
+        "scene": "garden",
+        "views": 24,
+        "vggt_seconds_median": 0.9875037670135498,
+        "vggt_peak_gb": 9.93,
+        "mono_seconds_all_views": 0.6971354484558105,
+        "gpu": "NVIDIA GeForce RTX 4090"
+      },
+      {
+        "dataset": "dtu",
+        "scene": "scan34",
+        "views": 3,
+        "vggt_seconds_median": 0.13763761520385742,
+        "vggt_peak_gb": 9.93,
+        "mono_seconds_all_views": 0.10959792137145996,
+        "gpu": "NVIDIA GeForce RTX 4090"
+      },
+      {
+        "dataset": "dtu",
+        "scene": "scan34",
+        "views": 9,
+        "vggt_seconds_median": 0.3533015251159668,
+        "vggt_peak_gb": 9.93,
+        "mono_seconds_all_views": 0.32291173934936523,
+        "gpu": "NVIDIA GeForce RTX 4090"
+      }
+    ]
+  },
+  "A_rule": {
+    "rule": "median mono-prior PSNR gain at DTU 3v under VGGT poses",
+    "picked": "scan34",
+    "gains": [
+      [
+        "scan38",
+        -0.38
+      ],
+      [
+        "scan8",
+        0.029
+      ],
+      [
+        "scan21",
+        0.661
+      ],
+      [
+        "scan114",
+        0.798
+      ],
+      [
+        "scan41",
+        0.869
+      ],
+      [
+        "scan40",
+        1.368
+      ],
+      [
+        "scan55",
+        1.462
+      ],
+      [
+        "scan34",
+        1.654
+      ],
+      [
+        "scan31",
+        2.137
+      ],
+      [
+        "scan110",
+        2.159
+      ],
+      [
+        "scan45",
+        2.419
+      ],
+      [
+        "scan103",
+        3.566
+      ],
+      [
+        "scan30",
+        4.321
+      ],
+      [
+        "scan82",
+        7.677
+      ],
+      [
+        "scan63",
+        8.237
+      ]
+    ]
+  },
+  "errors": {}
+}

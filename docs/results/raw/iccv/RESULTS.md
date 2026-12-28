@@ -88,10 +88,16 @@
 
 | Dataset | Views | Setting | Depth prior | Training poses | PSNR, test poses refined | ΔPSNR | PSNR, not refined | Rotation error (deg) | Scenes |
 |---|---|---|---|---|---|---|---|---|---|
+| dtu | 3 | COLMAP poses, VGGT init | none | fixed | 19.74 | — | 19.82 | — | 15 |
+| dtu | 3 | COLMAP poses, VGGT init | none | refined | 19.87 | +0.13 | 19.74 | 0.09 | 15 |
 | dtu | 3 | VGGT poses, VGGT init | none | fixed | 20.33 | — | 19.13 | 0.32 | 15 |
 | dtu | 3 | VGGT poses, VGGT init | none | refined | 20.66 | +0.32 | 19.28 | 0.35 | 15 |
+| dtu | 6 | COLMAP poses, VGGT init | none | fixed | 21.96 | — | 21.94 | — | 15 |
+| dtu | 6 | COLMAP poses, VGGT init | none | refined | 21.97 | +0.01 | 21.54 | 0.08 | 15 |
 | dtu | 6 | VGGT poses, VGGT init | none | fixed | 21.20 | — | 19.79 | 0.33 | 15 |
 | dtu | 6 | VGGT poses, VGGT init | none | refined | 22.25 | +1.06 | 19.81 | 0.38 | 15 |
+| dtu | 9 | COLMAP poses, VGGT init | none | fixed | 25.62 | — | 25.56 | — | 15 |
+| dtu | 9 | COLMAP poses, VGGT init | none | refined | 25.82 | +0.21 | 24.12 | 0.09 | 15 |
 | dtu | 9 | VGGT poses, VGGT init | none | fixed | 23.67 | — | 21.35 | 0.31 | 15 |
 | dtu | 9 | VGGT poses, VGGT init | none | refined | 26.15 | +2.48 | 21.60 | 0.36 | 15 |
 
@@ -179,6 +185,28 @@
 
 | Dataset | Views | Case | PSNR | Δ, refined | Δ, not refined | Pairs |
 |---|---|---|---|---|---|---|
+| llff | 3 | noise r0.3, init via model (aligned to exact poses) | 16.25 | -0.71 | -1.03 | 8 |
+| llff | 3 | noise r0.3, init via noisy training cameras | 16.28 | -0.74 | -1.06 | 8 |
+| llff | 3 | control: exact poses, init via exact cameras vs via model | 17.02 | +0.06 | +0.02 | 8 |
+| llff | 3 | reference: VGGT poses (own init) vs exact poses (init via model) | 17.11 | +0.14 | -0.80 | 8 |
+| llff | 9 | noise r0.3, init via model (aligned to exact poses) | 19.15 | -3.41 | -3.92 | 8 |
+| llff | 9 | noise r0.3, init via noisy training cameras | 19.14 | -3.32 | -3.83 | 8 |
+| llff | 9 | noise t0.03, init via model (aligned to exact poses) | 19.37 | -3.19 | -3.89 | 8 |
+| llff | 9 | noise t0.03, init via noisy training cameras | 19.37 | -3.09 | -3.83 | 8 |
+| llff | 9 | control: exact poses, init via exact cameras vs via model | 22.46 | -0.10 | -0.11 | 8 |
+| llff | 9 | reverse: VGGT poses, init via exact COLMAP cameras vs VGGT's own | 21.47 | -0.22 | -0.10 | 8 |
+| llff | 9 | reference: VGGT poses (own init) vs exact poses (init via model) | 21.69 | -0.87 | -2.90 | 8 |
+| mipnerf360 | 12 | noise r0.3, init via model (aligned to exact poses) | 17.26 | -1.02 | -1.58 | 7 |
+| mipnerf360 | 12 | noise r0.3, init via noisy training cameras | 17.08 | -1.08 | -1.61 | 7 |
+| mipnerf360 | 12 | control: exact poses, init via exact cameras vs via model | 18.16 | -0.12 | -0.12 | 7 |
+| mipnerf360 | 12 | reference: VGGT poses (own init) vs exact poses (init via model) | 17.43 | -0.85 | -2.22 | 7 |
+| mipnerf360 | 24 | noise r0.3, init via model (aligned to exact poses) | 19.47 | -2.63 | -3.55 | 7 |
+| mipnerf360 | 24 | noise r0.3, init via noisy training cameras | 19.46 | -2.66 | -3.53 | 7 |
+| mipnerf360 | 24 | noise t0.03, init via model (aligned to exact poses) | 17.23 | -4.87 | -5.86 | 7 |
+| mipnerf360 | 24 | noise t0.03, init via noisy training cameras | 17.10 | -5.01 | -5.96 | 7 |
+| mipnerf360 | 24 | control: exact poses, init via exact cameras vs via model | 22.11 | +0.01 | -0.00 | 7 |
+| mipnerf360 | 24 | reverse: VGGT poses, init via exact COLMAP cameras vs VGGT's own | 20.14 | -0.18 | -0.04 | 7 |
+| mipnerf360 | 24 | reference: VGGT poses (own init) vs exact poses (init via model) | 20.32 | -1.78 | -4.71 | 7 |
 
 ## Other reconstruction methods under both pose sources
 
@@ -200,21 +228,21 @@
 | Dataset | Views | Setting | PSNR seen | PSNR held-out | PSNR none | Inflation (dB) | Refinement gain kept | SSIM seen | SSIM held-out | Scenes |
 |---|---|---|---|---|---|---|---|---|---|---|
 | dtu | 3 | VGGT poses, prior none | 20.95 | 20.79 | 19.73 | +0.16 | 87% | 0.783 | 0.764 | 15 |
-| dtu | 3 | reference poses, prior none, VGGT init | 20.32 | 20.28 | 20.51 | +0.04 | n/a (gain < 0.25 dB) | 0.767 | 0.757 | 15 |
+| dtu | 3 | reference poses, prior none, VGGT init | 20.32 | 20.28 | 20.51 | +0.04 | nan% | 0.767 | 0.757 | 15 |
 | dtu | 6 | VGGT poses, prior none | 22.01 | 21.76 | 20.50 | +0.25 | 83% | 0.796 | 0.779 | 15 |
-| dtu | 6 | reference poses, prior none, VGGT init | 22.89 | 22.81 | 22.88 | +0.08 | n/a (gain < 0.25 dB) | 0.835 | 0.832 | 15 |
+| dtu | 6 | reference poses, prior none, VGGT init | 22.89 | 22.81 | 22.88 | +0.08 | -417% | 0.835 | 0.832 | 15 |
 | dtu | 9 | VGGT poses, prior none | 24.45 | 24.03 | 21.99 | +0.42 | 83% | 0.824 | 0.806 | 15 |
-| dtu | 9 | reference poses, prior none, VGGT init | 26.72 | 26.66 | 26.67 | +0.06 | n/a (gain < 0.25 dB) | 0.905 | 0.902 | 15 |
+| dtu | 9 | reference poses, prior none, VGGT init | 26.72 | 26.66 | 26.67 | +0.06 | -24% | 0.905 | 0.902 | 15 |
 | llff | 3 | VGGT poses, prior none | 17.34 | 16.66 | 16.18 | +0.67 | 42% | 0.582 | 0.513 | 8 |
-| llff | 3 | reference poses, prior none, VGGT init | 16.95 | 16.72 | 16.81 | +0.23 | n/a (gain < 0.25 dB) | 0.544 | 0.513 | 8 |
+| llff | 3 | reference poses, prior none, VGGT init | 16.95 | 16.72 | 16.81 | +0.23 | -69% | 0.544 | 0.513 | 8 |
 | llff | 6 | VGGT poses, prior none | 20.15 | 19.37 | 18.26 | +0.78 | 59% | 0.676 | 0.610 | 8 |
-| llff | 6 | reference poses, prior none, VGGT init | 20.75 | 20.49 | 20.63 | +0.26 | n/a (gain < 0.25 dB) | 0.694 | 0.674 | 8 |
+| llff | 6 | reference poses, prior none, VGGT init | 20.75 | 20.49 | 20.63 | +0.26 | -117% | 0.694 | 0.674 | 8 |
 | llff | 9 | VGGT poses, prior none | 21.78 | 20.90 | 19.57 | +0.88 | 60% | 0.724 | 0.665 | 8 |
-| llff | 9 | reference poses, prior none, VGGT init | 22.68 | 22.33 | 22.51 | +0.35 | n/a (gain < 0.25 dB) | 0.753 | 0.733 | 8 |
+| llff | 9 | reference poses, prior none, VGGT init | 22.68 | 22.33 | 22.51 | +0.35 | -109% | 0.753 | 0.733 | 8 |
 | mipnerf360 | 12 | VGGT poses, prior none | 17.65 | 17.15 | 16.11 | +0.50 | 68% | 0.432 | 0.379 | 7 |
-| mipnerf360 | 12 | reference poses, prior none, VGGT init | 18.57 | 18.41 | 18.50 | +0.17 | n/a (gain < 0.25 dB) | 0.511 | 0.493 | 7 |
+| mipnerf360 | 12 | reference poses, prior none, VGGT init | 18.57 | 18.41 | 18.50 | +0.17 | -135% | 0.511 | 0.493 | 7 |
 | mipnerf360 | 24 | VGGT poses, prior none | 20.55 | 19.86 | 17.46 | +0.69 | 78% | 0.568 | 0.508 | 7 |
-| mipnerf360 | 24 | reference poses, prior none, VGGT init | 22.51 | 22.29 | 22.46 | +0.22 | n/a (gain < 0.25 dB) | 0.706 | 0.686 | 7 |
+| mipnerf360 | 24 | reference poses, prior none, VGGT init | 22.51 | 22.29 | 22.46 | +0.22 | -280% | 0.706 | 0.686 | 7 |
 
 ## Confidence-weighting diagnostic (inverted / shuffled weights at the same mean)
 
@@ -271,6 +299,7 @@
 | 3 | reference poses, prior mono, VGGT init | 22.39 | 0.790 | 0.161 | 16.29 | 6.73 | 1.23 | 3.98 | 15 | 13 |
 | 3 | reference poses, prior none, VGGT init | 19.74 | 0.764 | 0.188 | 13.40 | 5.74 | 1.16 | 3.45 | 15 | 13 |
 | 3 | reference poses, prior none, VGGT init, method fsgs | 20.36 | 0.777 | 0.206 | 13.66 | 7.34 | 1.58 | 4.46 | 15 | 13 |
+| 3 | reference poses, prior none, VGGT init, train-pose refinement | 19.87 | 0.770 | 0.186 | 13.46 | 5.72 | 1.24 | 3.48 | 15 | 13 |
 | 6 | VGGT poses, prior mono | 24.47 | 0.821 | 0.139 | 18.13 | 6.49 | 1.22 | 3.86 | 15 | 13 |
 | 6 | VGGT poses, prior none | 21.20 | 0.793 | 0.169 | 15.26 | 5.87 | 1.02 | 3.45 | 15 | 13 |
 | 6 | VGGT poses, prior none, train-pose refinement | 22.25 | 0.848 | 0.132 | 15.71 | 5.92 | 1.12 | 3.52 | 15 | 13 |
@@ -278,6 +307,7 @@
 | 6 | anysplat, prior none, bgwhite | 19.91 | 0.698 | 0.223 | 13.12 | 6.08 | 2.44 | 4.26 | 15 | 13 |
 | 6 | reference poses, prior mono, VGGT init | 25.50 | 0.863 | 0.110 | 18.69 | 6.25 | 0.96 | 3.61 | 15 | 13 |
 | 6 | reference poses, prior none, VGGT init | 21.96 | 0.833 | 0.140 | 15.58 | 5.40 | 0.83 | 3.11 | 15 | 13 |
+| 6 | reference poses, prior none, VGGT init, train-pose refinement | 21.97 | 0.834 | 0.140 | 15.59 | 5.56 | 0.88 | 3.22 | 15 | 13 |
 | 9 | VGGT poses, prior mono | 25.63 | 0.836 | 0.125 | 20.59 | 6.10 | 1.16 | 3.63 | 15 | 13 |
 | 9 | VGGT poses, prior none | 23.67 | 0.821 | 0.141 | 18.41 | 5.76 | 0.97 | 3.37 | 15 | 13 |
 | 9 | VGGT poses, prior none, train-pose refinement | 26.15 | 0.907 | 0.086 | 19.55 | 5.83 | 1.17 | 3.50 | 15 | 13 |
@@ -285,6 +315,7 @@
 | 9 | anysplat, prior none, bgwhite | 20.34 | 0.703 | 0.224 | 13.70 | 5.58 | 2.75 | 4.16 | 15 | 13 |
 | 9 | reference poses, prior mono, VGGT init | 28.71 | 0.922 | 0.070 | 22.06 | 5.51 | 0.89 | 3.20 | 15 | 13 |
 | 9 | reference poses, prior none, VGGT init | 25.62 | 0.903 | 0.090 | 19.30 | 5.04 | 0.71 | 2.88 | 15 | 13 |
+| 9 | reference poses, prior none, VGGT init, train-pose refinement | 25.82 | 0.904 | 0.090 | 19.36 | 5.41 | 0.85 | 3.13 | 15 | 13 |
 
 ## Where does a prior help or hurt? (by scene type)
 

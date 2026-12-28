@@ -217,6 +217,8 @@ def build_parts(test: bool) -> dict[str, list[Job]]:
     lam = []
     for prior in ("mono", "vggt"):
         for ld in (0.05, 0.2, 0.8, 3.2):
+            if prior == "vggt" and ld == 0.05:
+                continue  # already run by part conf (unweighted VGGT depth, 360 12v, seed 0)
             lam += grid("lambda360", [("mipnerf360", 12)], pose="vggt", prior=prior,
                         over={} if ld == 0.05 else dict(lambda_depth=ld))
     P["lambda360"] = lam

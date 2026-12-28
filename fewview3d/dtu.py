@@ -179,8 +179,15 @@ def load_gt(gt_root: str | Path, scan: int) -> dict:
             "Res": float(np.asarray(obs["Res"]).reshape(-1)[0]), "plane": plane}
 
 
-def dtu_chamfer(points_mm: np.ndarray, gt: dict, max_dist: float = MAX_DIST_MM, patch: float = 60.0) -> dict:
-    """Accuracy, completeness and Chamfer distance (mm), following DTUeval-python."""
+def dtu_chamfer(points_mm: np.ndarray, gt: dict, max_dist: float = MAX_DIST_MM, patch: float = 60.0,
+                workers: int = 1) -> dict:
+    """Accuracy, completeness and Chamfer distance (mm), following DTUeval-python.
+
+    Only distances below ``max_dist`` enter the means, so the nearest-neighbour queries stop at
+    ``max_dist`` (``distance_upper_bound``): the same numbers, much faster for points far from the
+    surface. The ground-truth tree and the above-plane points are cached in ``gt`` (one scan is
+    scored many times). ``workers`` is passed to cKDTree.query (threads).
+    """
     from scipy.spatial import cKDTree
 
     data = voxel_downsample(np.asarray(points_mm, dtype=np.float64), VOXEL_MM)
@@ -191,16 +198,18 @@ def dtu_chamfer(points_mm: np.ndarray, gt: dict, max_dist: float = MAX_DIST_MM, 
     ok = np.all((grid >= 0) & (grid < np.array(obs.shape)[None]), axis=1)
     in_obs = obs[grid[ok, 0], grid[ok, 1], grid[ok, 2]]
     data_obs = data_in[ok][in_obs]
-    stl = gt["stl"]
-    if gt.get("plane") is not None:
-        stl_above = stl[(np.concatenate([stl, np.ones((len(stl), 1))], axis=1) @ gt["plane"]) > 0]
-    else:
-        stl_above = stl
+    if "_stl_tree" not in gt:
+        stl = gt["stl"]
+        gt["_stl_tree"] = cKDTree(stl)
+        if gt.get("plane") is not None:
+            gt["_stl_above"] = stl[(np.concatenate([stl, np.ones((len(stl), 1))], axis=1) @ gt["plane"]) > 0]
+        else:
+            gt["_stl_above"] = stl
     if len(data_obs) == 0 or len(data_in) == 0:
         return {"accuracy": None, "completeness": None, "chamfer": None, "n_points": int(len(data)),
                 "plane": gt.get("plane") is not None}
-    d2s, _ = cKDTree(stl).query(data_obs, k=1)
-    s2d, _ = cKDTree(data_in).query(stl_above, k=1)
+    d2s, _ = gt["_stl_tree"].query(data_obs, k=1, distance_upper_bound=max_dist, workers=workers)
+    s2d, _ = cKDTree(data_in).query(gt["_stl_above"], k=1, distance_upper_bound=max_dist, workers=workers)
     acc = float(d2s[d2s < max_dist].mean()) if (d2s < max_dist).any() else max_dist
     comp = float(s2d[s2d < max_dist].mean()) if (s2d < max_dist).any() else max_dist
     return {"accuracy": acc, "completeness": comp, "chamfer": (acc + comp) / 2, "n_points": int(len(data)),

@@ -11,7 +11,7 @@ Our depth-prior study uses the same kind of losses, but measures them under both
 BARF~\cite{lin2021barf} refines poses jointly with a NeRF from a coarse start, and CF-3DGS~\cite{fu2024cf3dgs} grows a 3DGS scene frame by frame from video without COLMAP.
 InstantSplat~\cite{fan2024instantsplat} initialises 3DGS from a DUSt3R/MASt3R point cloud of the sparse inputs and optimises poses jointly with the Gaussians.
 These methods score novel views after optimising each test camera against its test image with the scene frozen, which removes the frame mismatch between estimated and reference cameras.
-We adopt the same test-time refinement for \emph{every} pose source, and report scores before and after it, because the refinement interacts strongly with the pose source (\cref{sec:results}).
+We adopt the same test-time refinement for \emph{every} pose source, report scores before and after it, and audit it on held-out image halves, following NeRF-W's protocol for per-image appearance codes~\cite{martinbrualla2021nerfw} (\cref{sec:audit}).
 
 \paragraph{Feed-forward geometry and splatting.}
 DUSt3R~\cite{wang2024dust3r} and MASt3R~\cite{leroy2024mast3r} regress pointmaps from image pairs; VGGT~\cite{wang2025vggt} predicts cameras, depth maps with confidence, and point maps from any number of views in one forward pass, and Depth Anything 3~\cite{lin2026depthanything3} recovers depth and pose from any views.

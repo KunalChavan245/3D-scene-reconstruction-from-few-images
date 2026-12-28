@@ -5,8 +5,8 @@
 Images are sorted by name, every eighth image is held out for testing, and $N$ training views are taken at evenly spaced positions among the rest~\cite{niemeyer2022regnerf}.
 Every run reads its split from a stored file, so all settings use exactly the same images.
 
-\paragraph{Leaky protocol (COLMAP poses).}
-Training and test cameras take their intrinsics and poses from COLMAP run on all images of the scene, as distributed with the datasets.
+\paragraph{Leaky protocol (reference poses).}
+Training and test cameras take their intrinsics and poses from COLMAP run on all images of the scene, as distributed with the datasets; on DTU they come from the robot-arm calibration, which is exact rather than leaky but plays the same role.
 By default the Gaussians start from the SfM points seen by at least two training views (``SfM init''); points seen only by test views are excluded, which is already stricter than starting from all SfM points.
 Test views are rendered at their COLMAP poses, which live in the same frame as the training cameras.
 
@@ -25,6 +25,15 @@ Following pose-free methods~\cite{fan2024instantsplat,fu2024cf3dgs}, each test c
 Unlike most comparisons, we apply this refinement to \emph{every} pose source, COLMAP included, and store the score both before and after it.
 Under COLMAP poses refinement changes PSNR by at most $0.15$\dB at fixed training poses (\cref{tab:controls_full}), so applying it to both protocols takes nothing away from the leaky one.
 
+\paragraph{Split-image audit.}
+Refining a test camera against its own test image can fit image content instead of correcting the camera.
+Following NeRF-W's protocol for per-image appearance codes~\cite{martinbrualla2021nerfw}, we also refine each test pose on one half of the test image and score the other half, then swap halves and average (``held-out''); ``seen'' scores the full-image refined pose on the same halves, ``none'' the unrefined pose.
+The share of the refinement gain that survives on the held-out half, $(\text{held-out}-\text{none})/(\text{seen}-\text{none})$, tells how much of it is a camera correction.
+
+\paragraph{Controlled pose perturbation.}
+To place VGGT's error on a known scale, we perturb COLMAP's training cameras (with the VGGT point cloud in the COLMAP frame) by a fixed rotation ($0.1°$, $0.3°$, $1°$), translation (1\% or 3\% of the camera spread) or focal error (2\%), independently per camera, and treat them exactly like estimated poses: the test cameras are mapped through the fitted similarity transform and refined.
+A \emph{correlated} variant gives every camera an error of the same size but lets neighbouring cameras' errors agree.
+
 \paragraph{Controlling the initialisation.}
 The two protocols differ in two ways at once: the poses and the initial points.
 To separate them we add a control in which COLMAP poses start from the \emph{same} VGGT point cloud, moved into the COLMAP frame with the similarity transform between the training cameras (``COLMAP poses, VGGT init'').
@@ -36,4 +45,5 @@ We apply it to both pose sources.
 Since the refined training cameras move the scene's frame, the test cameras are re-anchored on the refined training cameras with the same similarity fit before evaluation.
 
 \paragraph{Metrics.}
-PSNR, SSIM~\cite{wang2004ssim} and LPIPS (VGG)~\cite{zhang2018lpips} on all test views, averaged over the scenes of a dataset within each seed; we report the mean (and in the appendix the standard deviation) over three seeds.
+PSNR, SSIM~\cite{wang2004ssim} and LPIPS (VGG)~\cite{zhang2018lpips} on all test views, averaged over the scenes of a dataset within each seed; we report the mean over three seeds where available, otherwise seed 0 (the seed spread of a scene-averaged PSNR is at most $0.11$\dB in every cell run with three seeds).
+On DTU, image metrics are computed inside the object masks, as in the few-view literature, and geometry is scored with the official DTU protocol (as re-implemented by DTUeval-python): the Gaussians are rendered from all 49 cameras, opaque pixels are back-projected, and accuracy, completeness and Chamfer distance (their mean, in mm) are computed on the 13 scans whose table-plane files are available.

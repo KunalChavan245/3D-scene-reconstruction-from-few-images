@@ -25,7 +25,9 @@ OUT = ROOT / "paper" / "figures"
 RES = ROOT / "docs" / "results" / "figures"
 
 # Categorical slots 1-3 of the default validated palette (dataviz skill).
-BLUE, ORANGE, AQUA, YELLOW = "#257de0", "#f47230", "#00b894", "#f2a600"
+BLUE, ORANGE, AQUA, YELLOW, MAGENTA = "#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac"
+# Sequential blue steps (palette ramp 250 / 450 / 650) for ordered noise levels.
+MUTED_BLUE, DARK_BLUE = "#84b9f3", "#0f4a96"
 INK, MUTED, GRID = "#1a1a1a", "#6b6b6b", "#e7e7e7"
 
 plt.rcParams.update({
@@ -40,51 +42,105 @@ plt.rcParams.update({
 
 
 def pose_cost_figure() -> None:
-    """Cost of honest poses (PSNR COLMAP poses - PSNR VGGT poses), same VGGT init, no prior.
+    """Cost of honest poses (PSNR reference poses - PSNR VGGT poses), same VGGT init, no prior.
 
-    Sources: docs/results/2026-12-24_poseopt_and_views.md (headline table and training-pose
-    refinement table) and docs/results/2026-12-27_mipnerf360_24v_poseopt.md.
+    Sources: docs/results/2026-12-24_poseopt_and_views.md (LLFF / Mip-NeRF 360 headline and
+    training-pose refinement), docs/results/2026-12-27_mipnerf360_24v_poseopt.md,
+    docs/results/2026-12-27_reviewer_da3_lambda.md (DA3) and docs/results/2026-12-28_iccv_runs.md
+    (DTU rows of the controls table, FSGS table).
     """
     panels = [
-        ("LLFF (forward-facing)", [3, 6, 9],
+        ("LLFF", [3, 6, 9],
          [0.60, 2.33, 2.93],      # test poses not refined
          [-0.37, 0.63, 0.93],     # test poses refined (standard protocol)
          {3: -0.30},              # training poses refined too: 17.10 - 17.40
-         {3: 0.04, 9: 0.97}),     # Depth Anything 3 poses, test poses refined, seed 0
-                                  # (docs/results/2026-12-27_reviewer_da3_lambda.md)
-        ("Mip-NeRF 360 (360°)", [12, 24],
+         {3: 0.04, 9: 0.97},      # Depth Anything 3 poses, seed 0
+         {3: 0.64, 9: 1.24}),     # FSGS, test poses refined, seed 0
+        ("Mip-NeRF 360", [12, 24],
          [2.27, 4.72],
          [0.88, 1.82],
          {12: 0.29, 24: 0.53},    # 18.40 - 18.11 ; 22.25 - 21.72
-         {12: 0.83, 24: 1.87}),   # Depth Anything 3 poses, seed 0
+         {12: 0.83, 24: 1.87},
+         {12: 0.76, 24: 1.57}),
+        ("DTU", [3, 6, 9],
+         [0.69, 2.15, 4.21],      # 19.82-19.13, 21.94-19.79, 25.56-21.35 (seed 0)
+         [-0.59, 0.76, 1.95],     # 19.74-20.33, 21.96-21.20, 25.62-23.67
+         {},                      # matched reference + refinement still running
+         {},
+         {3: -0.95}),
     ]
-    fig, axes = plt.subplots(1, 2, figsize=(3.4, 2.05), sharey=True,
-                             gridspec_kw={"width_ratios": [3, 2.2], "wspace": 0.08})
-    for ax, (title, views, unref, ref, poseopt, da3) in zip(axes, panels):
+    fig, axes = plt.subplots(1, 3, figsize=(3.4, 2.15), sharey=True,
+                             gridspec_kw={"width_ratios": [3, 2.2, 3], "wspace": 0.08})
+    for ax, (title, views, unref, ref, poseopt, da3, fsgs) in zip(axes, panels):
         x = np.arange(len(views))
         ax.axhline(0, color="#c2c2c2", lw=0.8, zorder=1)
         ax.plot(x, unref, color=ORANGE, lw=2, marker="o", ms=4.5, mec="white", mew=1, zorder=3,
                 label="VGGT, test poses not refined")
         ax.plot(x, ref, color=BLUE, lw=2, marker="o", ms=4.5, mec="white", mew=1, zorder=3,
                 label="VGGT, test poses refined")
-        px = [views.index(v) for v in poseopt]
-        ax.plot(px, list(poseopt.values()), color=AQUA, lw=0, marker="D", ms=4.5, mec="white", mew=1,
-                zorder=4, label="VGGT, + training poses refined")
-        dx = [views.index(v) for v in da3]
-        ax.plot(dx, list(da3.values()), color=YELLOW, lw=0, marker="s", ms=4, mec="white", mew=1,
-                zorder=4, label="DA3, test poses refined")
+        for pts, col, mk, ms, lab in [
+            (poseopt, AQUA, "D", 4.5, "VGGT, + training poses refined"),
+            (da3, YELLOW, "s", 4, "DA3, test poses refined"),
+            (fsgs, MAGENTA, "^", 4.5, "FSGS, test poses refined"),
+        ]:
+            px = [views.index(v) for v in pts]
+            ax.plot(px, list(pts.values()), color=col, lw=0, marker=mk, ms=ms, mec="white", mew=1,
+                    zorder=4, label=lab)
         ax.set_xticks(x, [f"{v}" for v in views])
         ax.set_xlim(-0.4, len(views) - 0.6)
         ax.set_title(title, fontsize=8, color=INK)
-        ax.set_xlabel("training views")
         ax.grid(axis="y", color=GRID, lw=0.6, zorder=0)
         ax.tick_params(length=0)
         for s in ("top", "right"):
             ax.spines[s].set_visible(False)
+    axes[1].set_xlabel("training views")
     axes[0].set_ylabel("PSNR cost of honest poses (dB)")
-    axes[0].set_ylim(-0.8, 5.2)
-    axes[0].legend(loc="upper left", frameon=False, fontsize=6, handletextpad=0.4, borderaxespad=0.2)
+    axes[0].set_ylim(-1.2, 5.2)
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", ncol=2, frameon=False, fontsize=5.8,
+               handletextpad=0.3, columnspacing=0.8, bbox_to_anchor=(0.5, -0.24))
     fig.savefig(OUT / "pose_cost.pdf", bbox_inches="tight", pad_inches=0.02)
+    plt.close(fig)
+
+
+def noise_figure() -> None:
+    """Controlled rotation noise vs VGGT's real error (COLMAP poses + VGGT init, seed 0).
+
+    Source: docs/results/raw/iccv/RESULTS.md, "Controlled pose perturbation" (delta vs exact poses,
+    test poses refined; independent noise per camera).
+    """
+    settings = ["LLFF 3", "LLFF 6", "LLFF 9", "360 12", "360 24"]
+    r01 = [0.06, -0.75, -1.19, -0.41, -1.22]
+    r03 = [-0.38, -2.18, -2.82, -1.07, -2.60]
+    r1 = [-1.65, -4.52, -5.72, -2.00, -4.34]
+    vggt = [0.36, -0.59, -0.84, -0.88, -1.86]
+    vggt_rot = ["0.20°", "0.25°", "0.23°", "0.77°", "0.64°"]
+    fig, ax = plt.subplots(figsize=(3.4, 1.9))
+    groups = [[0, 1, 2], [3, 4]]
+    xs = [0, 1, 2, 3.6, 4.6]
+    for g in groups:
+        gx = [xs[i] for i in g]
+        for vals, col, mk, lab in [(r01, MUTED_BLUE, "o", "random rot. 0.1°"),
+                                   (r03, BLUE, "o", "random rot. 0.3°"),
+                                   (r1, DARK_BLUE, "o", "random rot. 1°"),
+                                   (vggt, ORANGE, "D", "VGGT poses (real error)")]:
+            ax.plot(gx, [vals[i] for i in g], color=col, lw=1.8, marker=mk, ms=4, mec="white", mew=0.8,
+                    zorder=3, label=lab if g is groups[0] else None)
+    for i, t in enumerate(vggt_rot):
+        ax.annotate(t, (xs[i], vggt[i]), textcoords="offset points", xytext=(0, 5) if i != 3 else (-9, 4), ha="center",
+                    fontsize=5.5, color=MUTED)
+    ax.axhline(0, color="#c2c2c2", lw=0.8, zorder=1)
+    ax.set_xticks(xs, settings)
+    ax.set_ylabel("PSNR change vs exact poses (dB)")
+    ax.grid(axis="y", color=GRID, lw=0.6, zorder=0)
+    ax.tick_params(length=0)
+    for s in ("top", "right"):
+        ax.spines[s].set_visible(False)
+    ax.set_ylim(-6.3, 1.0)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.2), frameon=False, fontsize=5.8, ncol=2,
+              handletextpad=0.3, columnspacing=0.8)
+    ax.set_xlabel("dataset and training views", labelpad=1)
+    fig.savefig(OUT / "noise.pdf", bbox_inches="tight", pad_inches=0.02)
     plt.close(fig)
 
 
@@ -241,6 +297,7 @@ def scene_map_figure() -> None:
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     pose_cost_figure()
+    noise_figure()
     prior_gain_figure()
     renders_figure()
     scene_map_figure()

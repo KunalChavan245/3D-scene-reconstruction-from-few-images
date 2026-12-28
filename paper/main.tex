@@ -1,4 +1,6 @@
-% Draft v4, 27 Dec 2026. Built on the CVPR 2027 author kit
+% Draft v5, 28 Dec 2026, aimed at ICCV 2027. No ICCV 2027 author kit was out on
+% 28 Dec 2026, so this still uses the CVPR 2027 author kit (CVF kits share the layout;
+% swap cvpr.sty for iccv.sty when it is released). Built on the CVPR 2027 author kit
 % (https://github.com/cvpr-org/author-kit); cvpr.sty, ieeenat_fullname.bst and
 % preamble.tex are copied from it unchanged.
 %
@@ -20,6 +22,9 @@
 % Anonymised repository link, printed instead of the GitHub link in the review build.
 \def\anonrepourl{}
 
+% Results still running when this draft was written (blue). Remove all before submission.
+\newcommand{\pending}[1]{\textbf{\color{blue}[Pending#1]}}
+
 \usepackage{booktabs}
 \usepackage{multirow}
 \usepackage{makecell}
@@ -40,7 +45,7 @@
 \newcommand{\dB}{\,dB\xspace}
 
 %%%%%%%%% TITLE
-\title{What Honest Evaluation Changes in Few-View Gaussian Splatting:\\Poses, Initialisation and Depth Priors}
+\title{What Honest Evaluation Changes in Few-View Gaussian Splatting:\\Poses, Protocols and Geometry}
 
 %%%%%%%%% AUTHORS
 \author{Kunal Chavan\\

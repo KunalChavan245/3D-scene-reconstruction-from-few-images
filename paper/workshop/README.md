@@ -1,3 +1,5 @@
+> **Outdated (28 Dec 2026):** this version follows draft v4. The ICCV runs changed several claims (at 3 LLFF views COLMAP poses are level or ahead on held-out image halves and with FSGS; DTU and geometry are new). Rebuild it from draft v5 before using it.
+
 # Four-page workshop version
 
 A short version of the paper that keeps only the main finding: the cost of honest poses grows with the number of views, and the usual protocol hides it. It is meant for workshops **without proceedings**. Under CVF rules, a peer-reviewed workshop paper longer than 4 pages (references excluded) counts as a publication, and that would block the full paper at ICCV/WACV/3DV.

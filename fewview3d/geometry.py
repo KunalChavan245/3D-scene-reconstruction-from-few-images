@@ -202,7 +202,7 @@ def scale_intrinsics(K: np.ndarray, sx: float, sy: float) -> np.ndarray:
 
 def perturb_cameras(
     c2w: np.ndarray, K: np.ndarray, rot_deg: float = 0.0, trans_rel: float = 0.0, focal_rel: float = 0.0,
-    seed: int = 0,
+    seed: int = 0, mode: str = "random",
 ) -> tuple[np.ndarray, np.ndarray]:
     """Add pose and focal errors of a known size to every camera (the controlled-perturbation study).
 
@@ -215,6 +215,12 @@ def perturb_cameras(
 
     Exact magnitudes with random directions keep the error size the x-axis of the study, rather than
     a distribution. The draws depend only on ``seed`` and the number of cameras.
+
+    ``mode="corr"`` (correlated control) keeps every camera's error size exactly the same but makes
+    neighbouring cameras' errors agree: cameras are ordered along the main axis of their centres and
+    the rotation axis / translation direction turns once around a random plane over that order
+    (so the errors sum to about zero and the Sim(3) alignment does not remove them), and all cameras
+    share one focal sign. Only the consistency between cameras differs from ``mode="random"``.
     """
     c2w = np.array(c2w, dtype=np.float64, copy=True)
     K = np.array(K, dtype=np.float64, copy=True)
@@ -225,6 +231,17 @@ def perturb_cameras(
     dirs = rng.normal(size=(n, 3))
     dirs /= np.linalg.norm(dirs, axis=1, keepdims=True)
     signs = rng.choice([-1.0, 1.0], size=n)
+    if mode == "corr":
+        centres = c2w[:, :3, 3] - c2w[:, :3, 3].mean(0)
+        main = np.linalg.svd(centres, full_matrices=False)[2][0] if n > 1 else np.array([1.0, 0, 0])
+        rank = np.argsort(np.argsort(centres @ main))
+        phi = 2 * np.pi * rank / n
+        u, v = np.linalg.qr(rng.normal(size=(3, 2)))[0].T
+        circle = np.cos(phi)[:, None] * u + np.sin(phi)[:, None] * v
+        axes, dirs = circle, circle.copy()
+        signs = np.full(n, signs[0])
+    elif mode != "random":
+        raise ValueError(f"unknown perturbation mode {mode!r}")
     extent = camera_extent(c2w)
     theta = np.radians(rot_deg)
     for i in range(n):

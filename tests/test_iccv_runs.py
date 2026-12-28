@@ -36,6 +36,7 @@ def test_part_sizes_and_fixed_settings():
     assert n["recipe"] == (3 * 8 + 2 * 7 + 3 * 15) + 2 * (8 + 7)  # 113
     assert n["fsgs"] == 2 * (2 * 8 + 2 * 7 + 15)  # 90
     assert n["anysplat"] == (3 * 8 + 2 * 7 + 3 * 15) + (8 + 7)  # 98
+    assert n["corr"] == 3 * (2 * 8 + 2 * 7)  # 90
     # no part reads an earlier result: every job is fully specified here
     for j in P["recipe"]:
         c = j.cfg()

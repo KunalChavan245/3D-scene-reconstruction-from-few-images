@@ -92,11 +92,10 @@ On the held-out half the cost of honest poses is \emph{larger} than with full-im
 
 \begin{figure}[t]
   \centering
-  % Slot: figures/dtu_qual.pdf (scan34, 3 views, VGGT poses; columns GT / no prior / mono prior;
-  % rows: render, point cloud coloured by distance to GT). Made by make_paper_figures.py from
-  % paper_visuals.zip (queue 2). Scan picked by a fixed rule: median mono PSNR gain at 3 views.
+  % figures/dtu_qual.pdf: paper/scripts/make_visual_figures.py from paper_visuals.zip (project files).
+  % Scan picked by a fixed rule: median mono PSNR gain at DTU 3 views under VGGT poses.
   \IfFileExists{figures/dtu_qual.pdf}{\includegraphics[width=\linewidth]{figures/dtu_qual.pdf}}{\fbox{\parbox[c][0.42\linewidth][c]{0.95\linewidth}{\centering\pending{: DTU scan34 renders and error-coloured points}}}}
-  \caption{\textbf{Better images, worse geometry} (DTU scan34, 3 views, VGGT poses; the scan with the median PSNR gain of the monocular prior). The prior raises masked PSNR by $1.65$\dB but moves the surface away from the ground truth (Chamfer $+0.78$\,mm). Bottom: reconstructed points coloured by distance to the ground-truth scan.}
+  \caption{\textbf{Better images, worse geometry} (DTU scan34, 3 views, VGGT poses; median PSNR gain of the mono prior). Top: one test view, masked PSNR. The prior adds $1.65$\dB over the scan, but fewer points lie near the ground truth (bottom: share of points within a distance; $29\%$ \vs $21\%$ within 2\,mm).}
   \label{fig:dtu_qual}
 \end{figure}
 

@@ -336,11 +336,9 @@ A scene-type claim would need region-level labels and more scenes.
 
 \begin{figure*}[t]
   \centering
-  % Slot: figures/error_maps.pdf from paper_visuals.zip (queue 2): middle test view of
-  % LLFF fern 3v/9v, Mip-NeRF 360 garden 12v/24v and stump 24v; columns GT, reference poses
-  % + VGGT init, VGGT poses, and the two per-pixel error maps (same colour scale per row).
+  % figures/error_maps.pdf: paper/scripts/make_visual_figures.py from paper_visuals.zip (project files).
   \IfFileExists{figures/error_maps.pdf}{\includegraphics[width=\linewidth]{figures/error_maps.pdf}}{\fbox{\parbox[c][0.3\linewidth][c]{0.95\linewidth}{\centering\pending{: reference vs honest renders with error maps, fern 3v/9v, garden 12v/24v, stump 24v}}}}
-  \caption{\textbf{Reference \vs honest renders at low and high view counts}, with per-pixel absolute error (no prior, test poses refined, seed 0, middle test view). Fern at 9 views is the failure case of \cref{sec:failure}.}
+  \caption{\textbf{Reference \vs honest renders at low and high view counts}, with per-pixel absolute error on one colour scale (no prior, same VGGT initial points, test poses refined, seed 0, middle test view; PSNR of that view). Fern at 9 views is the failure case of \cref{sec:failure}.}
   \label{fig:error_maps}
 \end{figure*}
 
@@ -351,7 +349,7 @@ No pose-error threshold in degrees would flag this scene.
 The cost is not specific to VGGT: random rotation noise of the same image-space size ($0.10°$, $0.49$\,px) costs $1.97$\dB on the same scene, and a $1\%$ translation error ($0.50$\,px) $1.86$\dB.
 On fern at 9 views, half a pixel of camera error is enough to lose about 2\dB, more than on any other LLFF scene with similar pixel error (\eg room: $0.47$\,px, $1.19$\dB).
 We do not know which property of the scene makes it this sensitive; fine repeated structure (fern fronds) is a plausible guess that we have not tested.
-\Cref{fig:error_maps} shows its renders. The practical lesson is that ``the poses are accurate'' is not a sufficient argument that an honest protocol is free, and that the pixel-level error must be compared with the scene's sensitivity.
+\Cref{fig:error_maps} shows its renders: the honest error is raised along edges across the whole image rather than in one region, as a small camera offset would produce. The practical lesson is that ``the poses are accurate'' is not a sufficient argument that an honest protocol is free, and that the pixel-level error must be compared with the scene's sensitivity.
 
 \subsection{Test-camera misregistration and renders}
 \begin{table}[H]
@@ -404,7 +402,8 @@ Further renders and fly-through videos of the latest runs (the median-gap and la
   \label{tab:runtime}
 \end{table}
 \noindent Training time excludes scoring and test-pose refinement; the logged wall time per run, including both, had a median of $2.9$ (DTU) to $5.9$\,min (split-image audit) per part of that session.
-Not logged, and so not reported: VGGT and Depth Anything inference, COLMAP, monocular depth precomputation, FSGS and AnySplat run times, and DTU Chamfer scoring (CPU).
+The priors are cheap by comparison: timed afterwards on one RTX 4090 for six scene/view settings, VGGT-1B inference takes $0.14$\,s for 3 views, $0.35$--$0.41$\,s for 9--12 and $0.99$\,s for 24 (peak memory $7.2$--$9.9$\,GB), and Depth Anything V2 depth for all training views $0.11$--$0.70$\,s, both excluding model loading.
+Not logged, and so not reported: COLMAP, FSGS and AnySplat run times, and DTU Chamfer scoring (CPU).
 All experiments ran on rented $8\times$ RTX 4090 machines; no run needed more than one GPU or more than 24\,GB.
 
 \section{Reproducibility}

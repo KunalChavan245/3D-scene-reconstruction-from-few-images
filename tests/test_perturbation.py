@@ -148,3 +148,85 @@ def test_pose_consistency_script_end_to_end(tmp_path, monkeypatch):
     r1 = next(r for r in rows if r["poses"] == "noise-r1")
     assert abs(float(r1["abs_rot_err_deg_mean"]) - 1.0) < 0.2
     assert "llff/fern/6" in json.loads((tmp_path / "pc/cameras.json").read_text())
+
+
+def test_consistent_init_follows_the_training_cameras(world, tmp_path):
+    from fewview3d.experiment import _consistent_init
+    from fewview3d.priors import load_mv_prior
+
+    scene, depth, split = world
+    tr = split["train"]
+    save_mv_prior(mv_prior_path(tmp_path, len(tr)), fake_multiview_prior(scene, depth, tr))
+    base = dict(**FAST, init="prior", device="cpu", backend="torch")
+    # zero noise: unprojecting the (exact, model-frame) depth through the exact COLMAP cameras gives the
+    # same cloud as moving the model's cloud with one Sim(3)
+    fixed = build_protocol(scene, split, ExperimentConfig(**base), tmp_path, "cpu")[2][0]
+    cfg_c = ExperimentConfig(**base, init_through="train")
+    assert cfg_c.run_name() == "pose-colmap_prior-none_3v_seed0_init-prior_initvia-train"
+    cons = build_protocol(scene, split, cfg_c, tmp_path, "cpu")[2][0]
+    np.testing.assert_allclose(cons, fixed, atol=1e-6 * np.abs(fixed).max())
+    # the cloud moves with the cameras: a rigid motion of all cameras moves it the same way
+    mv = load_mv_prior(mv_prior_path(tmp_path, len(tr)), expected_names=[scene.names[i] for i in tr])
+    c2w = invert_se3(scene.w2c[tr])
+    G = np.eye(4)
+    G[:3, :3] = perturb_cameras(np.eye(4)[None], np.eye(3)[None], rot_deg=7.0, seed=1)[0][0, :3, :3]
+    G[:3, 3] = [0.3, -0.2, 0.5]
+    a, _ = _consistent_init(mv, scene, tr, c2w, scene.K[tr], cfg_c)
+    b, _ = _consistent_init(mv, scene, tr, G @ c2w, scene.K[tr], cfg_c)
+    np.testing.assert_allclose(b, a @ G[:3, :3].T + G[:3, 3], atol=1e-9)
+    # with noise the consistent cloud differs from the fixed one, and both runs see the same cameras
+    noisy = dict(base, pose_noise_rot_deg=1.0)
+    tf, _, (xf, _), _, _ = build_protocol(scene, split, ExperimentConfig(**noisy), tmp_path, "cpu")
+    tc, _, (xc, _), _, dc = build_protocol(scene, split, ExperimentConfig(**noisy, init_through="train"),
+                                          tmp_path, "cpu")
+    np.testing.assert_allclose(tf.w2c.numpy(), tc.w2c.numpy())
+    assert np.abs(xc - xf).max() > 1e-3 * np.abs(xf).max()
+    with pytest.raises(ValueError):
+        build_protocol(scene, split, ExperimentConfig(**dict(base, init="sfm_train"), init_through="train"),
+                       tmp_path, "cpu")
+
+
+def test_reverse_case_init_through_colmap_cameras(world, tmp_path):
+    scene, depth, split = world
+    tr = split["train"]
+    base = dict(**FAST, pose_source="vggt", device="cpu", backend="torch")
+    # exact model poses: unprojecting through the exact COLMAP cameras gives the model's own cloud
+    save_mv_prior(mv_prior_path(tmp_path / "a", len(tr)), fake_multiview_prior(scene, depth, tr))
+    own = build_protocol(scene, split, ExperimentConfig(**base), tmp_path / "a", "cpu")[2][0]
+    cfg = ExperimentConfig(**base, init_through="colmap")
+    assert cfg.run_name() == "pose-vggt_prior-none_3v_seed0_initvia-colmap"
+    via = build_protocol(scene, split, cfg, tmp_path / "a", "cpu")[2][0]
+    np.testing.assert_allclose(via, own, atol=1e-6 * np.abs(own).max())
+    # noisy model poses: the clouds differ, the training cameras (the model's) do not
+    save_mv_prior(mv_prior_path(tmp_path / "b", len(tr)), fake_multiview_prior(scene, depth, tr, pose_noise=0.02))
+    t_own, _, (x_own, _), _, _ = build_protocol(scene, split, ExperimentConfig(**base), tmp_path / "b", "cpu")
+    t_via, _, (x_via, _), _, _ = build_protocol(scene, split, cfg, tmp_path / "b", "cpu")
+    np.testing.assert_allclose(t_own.w2c.numpy(), t_via.w2c.numpy())
+    assert np.abs(x_via - x_own).max() > 1e-3 * np.abs(x_own).max()
+    with pytest.raises(ValueError):
+        build_protocol(scene, split, ExperimentConfig(**dict(base, pose_source="colmap", init="prior"), init_through="colmap"),
+                       tmp_path / "a", "cpu")
+
+
+def test_consistency_runs_end_to_end_and_table(world, tmp_path):
+    import json
+
+    from fewview3d.aggregate import consistency_table
+
+    scene, depth, split = world
+    tr = split["train"]
+    save_mv_prior(mv_prior_path(tmp_path, len(tr)), fake_multiview_prior(scene, depth, tr, pose_noise=0.01))
+    cfgs = [ExperimentConfig(**FAST, init="prior", device="cpu", backend="torch"),
+            ExperimentConfig(**FAST, init="prior", init_through="train", device="cpu", backend="torch"),
+            ExperimentConfig(**FAST, init="prior", pose_noise_rot_deg=1.0, device="cpu", backend="torch"),
+            ExperimentConfig(**FAST, init="prior", pose_noise_rot_deg=1.0, init_through="train", device="cpu", backend="torch"),
+            ExperimentConfig(**FAST, pose_source="vggt", device="cpu", backend="torch"),
+            ExperimentConfig(**FAST, pose_source="vggt", init_through="colmap", device="cpu", backend="torch")]
+    for c in cfgs:
+        out = tmp_path / "outputs" / "synthetic" / scene.name / c.run_name()
+        run_experiment(scene, split, c, prior_dir=tmp_path, out_dir=out)
+        r = json.loads((out / "results.json").read_text())
+        assert r["config"]["init_through"] == c.init_through
+    rows = collect(tmp_path / "outputs")
+    table = consistency_table(rows)
+    assert "init via noisy training cameras" in table and "reverse" in table and "control" in table

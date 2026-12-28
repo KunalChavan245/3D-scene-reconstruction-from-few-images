@@ -382,7 +382,7 @@ def perturbation_table(all_rows: list[dict]) -> str:
         variants = []
         for tag in sorted({r["tag"] for r in sel if r["pose"] == "colmap" and "noise-" in r["tag"]},
                           key=lambda t: (("poseopt" in t), t)):
-            label = tag.replace("init-prior_", "").replace("noise-", "noise ").replace("_poseopt", ", refined during training")
+            label = tag.replace("init-prior_", "").replace("noise-", "noise ").replace("_poseopt", ", refined during training").replace("-corr", ", correlated")
             variants.append((label, group([r for r in sel if r["pose"] == "colmap" and r["tag"] == tag], ("scene",)), True))
         honest = group([r for r in sel if r["pose"] == "vggt" and r["tag"] == ""], ("scene",))
         if honest:

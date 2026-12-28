@@ -81,3 +81,70 @@ def test_perturbation_table_compares_with_exact_poses(world, tmp_path):
     lines = [ln for ln in table.splitlines() if ln.startswith("| synthetic")]
     assert len(lines) == 3, table
     assert "exact (COLMAP)" in lines[0] and "noise r3 |" in lines[1] and "refined during training" in lines[2]
+
+
+def test_correlated_mode_keeps_error_size_but_agrees_between_neighbours():
+    import importlib.util
+    import sys
+    from pathlib import Path
+
+    from fewview3d.geometry import perturb_cameras, rotation_error_deg
+
+    spec = importlib.util.spec_from_file_location("pose_consistency", Path(__file__).resolve().parents[1] / "scripts/pose_consistency.py")
+    pc = importlib.util.module_from_spec(spec)
+    sys.modules["pose_consistency"] = pc
+    spec.loader.exec_module(pc)
+    rng = np.random.default_rng(0)
+    n = 12
+    c2w = np.tile(np.eye(4), (n, 1, 1))
+    c2w[:, 0, 3] = np.linspace(-1, 1, n)
+    c2w[:, 2, 3] = 0.1 * rng.normal(size=n)
+    K = np.tile(np.diag([500.0, 500.0, 1.0]), (n, 1, 1))
+    zero = pc.consistency(c2w, K, c2w, K)
+    assert zero["nb_rel_rot_deg"] < 1e-5 and zero["abs_rot_err_deg_mean"] < 1e-5
+    res = {}
+    for mode in ("random", "corr"):
+        p, Kp = perturb_cameras(c2w, K, rot_deg=1.0, focal_rel=0.02, seed=1000, mode=mode)
+        np.testing.assert_allclose(rotation_error_deg(p[:, :3, :3], c2w[:, :3, :3]), 1.0, atol=1e-9)
+        res[mode] = pc.consistency(p, Kp, c2w, K)
+    # same absolute size after alignment, far smaller neighbour inconsistency, one shared focal scale
+    assert abs(res["corr"]["abs_rot_err_deg_mean"] - res["random"]["abs_rot_err_deg_mean"]) < 0.1
+    assert res["corr"]["nb_rel_rot_deg"] < 0.6 * res["random"]["nb_rel_rot_deg"]
+    assert res["corr"]["focal_spread"] < 1e-9 < res["random"]["focal_spread"]
+    from fewview3d.experiment import ExperimentConfig
+
+    name = ExperimentConfig(pose_noise_rot_deg=0.3, pose_noise_mode="corr", init="prior").run_name()
+    assert name.endswith("_init-prior_noise-r0.3-corr")
+    assert ExperimentConfig(pose_noise_rot_deg=0.3, init="prior").run_name().endswith("_noise-r0.3")
+
+
+def test_pose_consistency_script_end_to_end(tmp_path, monkeypatch):
+    import csv
+    import importlib.util
+    import json
+    import sys
+    from pathlib import Path
+
+    from fewview3d.priors import mv_prior_path, save_mv_prior
+    from fewview3d.registry import prior_dir, split_dir
+    from fewview3d.splits import make_split, save_split, split_filename
+    from fewview3d.synthetic import fake_multiview_prior, make_synthetic_scene
+
+    spec = importlib.util.spec_from_file_location("pose_consistency", Path(__file__).resolve().parents[1] / "scripts/pose_consistency.py")
+    pc = importlib.util.module_from_spec(spec)
+    sys.modules["pose_consistency"] = pc
+    spec.loader.exec_module(pc)
+    scene, depth, _ = make_synthetic_scene()
+    split = make_split(len(scene), 6)
+    save_split(split_dir(tmp_path, "llff", "fern") / split_filename(6), scene.names, split)
+    prior = fake_multiview_prior(scene, depth, split["train"], pose_noise=0.01)
+    save_mv_prior(mv_prior_path(prior_dir(tmp_path, "llff", "fern"), 6), prior)
+    monkeypatch.setattr(pc, "load_scene", lambda args, name: scene)
+    monkeypatch.setattr(pc, "SETTINGS", [("llff", 6)])
+    monkeypatch.setattr(sys, "argv", ["x", "--work-root", str(tmp_path), "--scenes", "fern", "--out", str(tmp_path / "pc")])
+    pc.main()
+    rows = list(csv.DictReader(open(tmp_path / "pc/pose_consistency.csv")))
+    assert [r["poses"] for r in rows][:2] == ["vggt", "noise-r0.1"] and len(rows) == 1 + len(pc.NOISE)
+    r1 = next(r for r in rows if r["poses"] == "noise-r1")
+    assert abs(float(r1["abs_rot_err_deg_mean"]) - 1.0) < 0.2
+    assert "llff/fern/6" in json.loads((tmp_path / "pc/cameras.json").read_text())

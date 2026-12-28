@@ -23,6 +23,17 @@ DATASETS = {
         "camera_path": "360",
         "undistort": True,
     },
+    # DTU objects, 49 images each, robot-arm calibration (the "colmap" pose source = these reference poses),
+    # RegNeRF's fixed split and object masks; see fewview3d/dtu.py.
+    "dtu": {
+        "scenes": ["scan8", "scan21", "scan30", "scan31", "scan34", "scan38", "scan40", "scan41", "scan45",
+                   "scan55", "scan63", "scan82", "scan103", "scan110", "scan114"],
+        "factor": 4,
+        "views": [3, 6, 9],
+        "camera_path": "object",
+        "undistort": False,
+        "format": "dtu",
+    },
 }
 
 # Scene-level tags for the "where does a prior help or hurt" analysis. These are a

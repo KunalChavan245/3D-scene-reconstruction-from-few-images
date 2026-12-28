@@ -1,0 +1,221 @@
+# Pre-ICCV experiments: plan and analysis fixed before the runs
+
+One script runs everything: `scripts/run_all_iccv.sh` (setup, installs, data) calls `scripts/iccv_runs.py`
+(the parts below). How to run it on a rented machine: [RENTED_GPU_ICCV.md](RENTED_GPU_ICCV.md).
+
+Every setting below is fixed in the code before any result exists. No part reads an earlier part's result
+to decide what to run. For each part, this page states the claim it tests, the exact comparison, and
+which result would count against us. Write-ups must report a result that counts against us as it is.
+
+Noise floor for "a difference" (same rule as `scripts/protocol_flips.py`): larger than
+max(0.02 dB, 2 x the largest seed standard deviation in the compared cells). With seed 0 only, a gap
+under 0.10 dB PSNR is called a tie.
+
+## Already done, no GPU: protocol flips in the existing results
+
+`scripts/protocol_flips.py` reads the existing tables and lists every comparison whose winner changes
+with one evaluation choice. Output: `docs/results/protocol_flips.md`. Result: 46 comparisons, 14 flips.
+- Training-pose refinement: 5 of 10.
+- Honest vs leaky poses: 3 of 11.
+- VGGT init vs SfM init: 1 of 4.
+- Mono vs VGGT depth: 5 of 21.
+
+This is the core evidence for point 4: "evaluation protocol choices change scientific conclusions".
+The new parts add flips measured under control.
+
+## Parts, in run order (priority)
+
+All parts use seed 0 unless stated. Settings: LLFF 3/6/9 views, Mip-NeRF 360 12/24 views, DTU 3/6/9 views
+(15 scans, RegNeRF split, object masks for the image metrics).
+
+### audit: split-image audit of test-pose refinement (friend's idea 1), plus the matched baselines (76 runs)
+
+**Cells.**
+- COLMAP poses + VGGT init (`colmap:none:prior`).
+- VGGT poses (`vggt:none`).
+- Run on LLFF 3/6/9 and 360 12/24, with `--split-eval`. Gaussians are saved (`gaussians_key.zip`).
+
+**Protocol.** NeRF-W's appearance protocol, applied to pose:
+- NeRF-W (Martin-Brualla et al., CVPR 2021, Sec. 4.3 / Fig. 5) "optimize[s] ℓ(a) ... using only the left
+  half of each image" and evaluates "on only the right half of each image, so as to avoid information leakage".
+- We do the same for the test camera pose: refine on one half (200 steps), score the other half, then swap
+  halves and average.
+- "seen" scores the full-image refined pose on the same half. "none" is the unrefined pose.
+
+**Claim.** Test-pose refinement corrects the camera and does not fit the image content. So most of
+its gain survives on the held-out half.
+
+**Counts against us.**
+- held-out ≤ none + noise floor in a setting: the refinement gain there is overfitting.
+- More than half of the gain is lost (`kept < 50 %` in the table).
+
+If that happens, every "refined" number in the paper must be re-reported with the held-out score,
+which then becomes the protocol we recommend.
+
+### noise: controlled pose perturbation (point 1) (304 runs)
+
+**Setup.** COLMAP training cameras + VGGT init, with known errors. The errors are handled exactly
+like estimated poses: test cameras are mapped through the same Sim(3), and the test pose is refined.
+
+**Levels.**
+- Rotation 0.1 / 0.3 / 1.0°.
+- Translation 1 % / 3 % of the camera spread.
+- Focal 2 %.
+- Rotation 1.0° and translation 3 %, each again with training-pose refinement.
+
+The VGGT rotation errors we measured (0.04–1.44°) are inside this range, so VGGT's real error can be
+placed on the noise curve.
+
+**Claim.**
+1. The honest-pose cost grows with pose error, and faster with more views (the curve is steeper at 9v
+   and 24v than at 3v).
+2. Training-pose refinement recovers most of the injected rotation error.
+3. Unrefined test scores exaggerate the cost.
+
+**Counts against us.**
+- No monotone drop with error.
+- VGGT poses do worse than COLMAP + noise at the matching error level (then VGGT's cost is not
+  explained by its pose error alone).
+- The drop does not grow with view count.
+
+### dtu: new dataset with ground-truth geometry (point 3) (225 runs + Chamfer)
+
+**Cells, on DTU 3/6/9.**
+- Reference (robot-arm) poses + VGGT init, and VGGT poses. Both with `--split-eval` and saved Gaussians.
+- VGGT poses + training-pose refinement.
+- Mono prior with each pose source.
+
+**Metrics.** Masked PSNR/SSIM/LPIPS (unmasked PSNR is stored too). Chamfer / accuracy / completeness
+in mm, using the official ground truth and the DTUeval-python protocol (ObsMask, Plane, 20 mm cap)
+with 0.5 mm voxels.
+
+**Claim.**
+1. The pose-cost-vs-views trend from LLFF/360 also holds on a third dataset.
+2. Geometry error tells the same story as image metrics. Or it does not, which is itself a protocol
+   finding.
+
+**Counts against us.**
+- The honest-pose gap does not grow from 3 to 9 views on DTU.
+
+Report it either way. Geometry is scored for every DTU run in part `geometry`.
+
+### conf: why does confidence weighting hurt? (friend's idea 2) (124 runs + CPU table)
+
+**Cells.** VGGT poses, VGGT depth: unweighted, confidence-weighted, inverted confidence, shuffled
+confidence. LLFF 3v uses 3 seeds; 360 12v uses seed 0. `scripts/conf_visibility.py` gives mean
+cross-view visibility per confidence quintile.
+
+**Hypothesis.** VGGT's confidence is high where a point is seen by several views. Those pixels are
+already constrained by photometric loss, so weighting by confidence moves the depth supervision
+away from the pixels that need it.
+
+**Predictions.**
+- Visibility rises with confidence.
+- inverted ≥ unweighted ≥ soft.
+- shuffled ≈ unweighted (if shuffled ≈ soft, the harm comes from the lower total weight, not from
+  where it falls).
+
+**Counts against us.**
+- Visibility is flat across quintiles, or inverted < soft. Then the hypothesis is wrong, and the paper
+  says only "confidence weighting hurts; cause open".
+
+This is correlational evidence plus an intervention, not proof.
+
+### recipe: honest baseline recipe (friend's idea 3) (113 runs)
+
+**Recipe, fixed before any run.**
+- VGGT poses + VGGT init.
+- Training-pose refinement (lr 1e-4).
+- Test-pose refinement.
+- Unweighted VGGT depth at λ = 0.8.
+
+λ = 0.8 was chosen on LLFF 3v test scores in the reviewer runs. So LLFF 3v is not a held-out setting
+for this recipe, and the paper must say so. The other 7 settings were never used to choose λ.
+
+**Runs.** All 8 settings at seed 0, plus seeds 1–2 at LLFF 3v and 360 12v.
+
+**Framing.** A baseline that future honest-protocol papers should beat, not a new method.
+InstantSplat already combines dense init and pose optimisation.
+
+**Counts against us.**
+- The recipe is worse than the best existing honest cell in most of the 7 held-out settings.
+
+### fsgs: a second reconstruction method (point 2) (90 runs)
+
+**Setup.** FSGS (VITA-Group/FSGS @a536a64) gets our cameras, our VGGT init and a centred principal
+point. It is scored by our evaluator.
+
+**Cells.** COLMAP/reference poses vs VGGT poses, on LLFF 3/9, 360 12/24 and DTU 3.
+
+**Claim.** The honest-pose gap, its growth with views, and the refined/unrefined flip are not
+specific to vanilla 3DGS.
+
+**Counts against us.**
+- The FSGS gap at 9v / 24v is not larger than at 3v / 12v.
+- Refinement does not change FSGS's ranking where it changed ours.
+
+### anysplat: a feed-forward pose-free model (friend's idea 4) (98 runs)
+
+**Setup.** AnySplat (OpenRobotLab @5f5e208, weights lhjiang/anysplat). It predicts its own poses from
+the training images only, so it is honest by construction. It is scored with the same Sim(3) mapping
+and test-pose refinement. Aspect-preserving input on all 8 settings. The official 448² square crop is
+also run on LLFF 3v and 360 12v (scored inside the crop).
+
+**Claim.** The same protocol choices (refined vs unrefined test poses) change how a feed-forward model
+compares with per-scene optimisation.
+
+**Counts against us.**
+- AnySplat's refined − unrefined gap is about 0 while ours is large. Then refinement mostly matters
+  for optimised models; say so.
+
+### geometry (CPU)
+
+Chamfer for every DTU run. This needs the DTU ground truth, fetched in the background during setup
+(two 6.3 GB zips from the official server, read by range requests). If that fails, each run's
+`geometry_points.npy` is kept, so it can be scored later.
+
+### seeds: extra seeds (optional, runs last) (272 runs)
+
+**Runs.**
+- Seeds 1–2 of the audit cells at LLFF 3/9 and 360 12/24.
+- Seeds 1–2 of noise rotation 0.3° and translation 3 % at all 5 settings.
+
+This is the first part to be cut by the cost limit.
+
+## Settings that must be retrained (old Gaussians were not kept)
+
+The split-image audit needs the trained Gaussians. The earlier sessions did not keep them (`full.zip`
+was lost). So part `audit` retrains `colmap:none:prior` and `vggt:none` at LLFF 3/6/9 and 360 12/24, and
+part `dtu` trains its own. Every new comparison uses these new runs, never the old tables. They also
+check that the old numbers reproduce: same code, same split, same seed.
+
+`scripts/honest_eval.py` (friend's idea 5) re-scores any Inria-format `.ply` under this protocol on CPU
+or GPU. Nothing in the run list depends on it.
+
+## Time and cost (8x RTX 4090 at $3.20/h, 2 runs per GPU)
+
+The minutes per run come from the earlier sessions. The test mode replaces them with measured
+times (`test_report.md`).
+
+| Part | Runs | Hours | Cost |
+|---|---|---|---|
+| setup + installs + priors | | 0.7 | $2.25 |
+| smoke tests (one per part) | | 0.5 | $1.60 |
+| audit | 76 | 0.55 | $1.78 |
+| noise | 304 | 1.89 | $6.05 |
+| dtu | 225 | 1.14 | $3.65 |
+| conf | 124 | 0.61 | $1.95 |
+| recipe | 113 | 0.66 | $2.10 |
+| fsgs | 90 | 1.51 | $4.83 |
+| anysplat | 98 | 0.62 | $1.99 |
+| geometry | CPU | (overlaps) | |
+| seeds (optional) | 272 | 1.84 | $5.90 |
+| **total** | **1,302** | **about 10 h** | **about $32** |
+
+Test mode first, on a 1-GPU machine: about 2.5 h, about $1–1.50.
+
+Reserve for reruns: $10. **Total about $44: have $45 on GPU.ai before the test run.** That is $25 on
+top of the current $20, within the $70 ceiling.
+
+The FSGS speed is the least certain number (±50 %). With `--max-cost 38`, no new run starts after
+about $38. The extra seeds are cut first, and summary.zip is always current.

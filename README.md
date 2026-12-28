@@ -371,7 +371,7 @@ scripts/              make_splits, estimate_vggt (VGGT / DA3), precompute_mono_d
                       plot_results, plot_pose_cost, make_figures, reeval_saved, reviewer_runs, run_instantsplat,
                       one-paste rented-GPU scripts (run_all_*.sh, setup_rented_gpu.sh)
 tests/                CPU tests (73), run by GitHub Actions
-docs/                 RUNNING_ON_GPU.md, RESEARCH_LOG.md, REVIEWER_EXPERIMENTS.md, rented-GPU guides, results/
+docs/                 RUNNING_ON_GPU.md, RESEARCH_LOG.md, REVIEWER_EXPERIMENTS.md, ICCV_EXPERIMENTS.md, rented-GPU guides, results/
 ```
 
 ## 9. Roadmap

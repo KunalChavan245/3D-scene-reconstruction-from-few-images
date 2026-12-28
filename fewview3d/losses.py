@@ -103,6 +103,8 @@ def confidence_weights(
     * ``"none"``: every pixel counts equally (the no-confidence ablation).
     * ``"threshold"``: drop the least confident ``lo_q`` fraction of pixels.
     * ``"soft"``: linear ramp from 0 at the ``lo_q`` quantile to 1 at the ``hi_q`` quantile.
+    * ``"soft_inverted"``, ``"soft_shuffled"``: controls for the confidence diagnostic (see below):
+      the soft weights inverted (rescaled to the same mean) or spatially shuffled.
 
     Quantiles are taken per image, which makes the weights independent of the
     confidence range of a particular model (VGGT confidences are >= 1 and unbounded).
@@ -113,10 +115,20 @@ def confidence_weights(
     lo = torch.quantile(flat, lo_q)
     if mode == "threshold":
         return (conf > lo).to(like.dtype)
-    if mode != "soft":
+    if mode not in ("soft", "soft_inverted", "soft_shuffled"):
         raise ValueError(f"unknown confidence mode {mode!r}")
     hi = torch.quantile(flat, hi_q)
-    return ((conf - lo) / (hi - lo).clamp(min=1e-8)).clamp(0.0, 1.0).to(like.dtype)
+    w = ((conf - lo) / (hi - lo).clamp(min=1e-8)).clamp(0.0, 1.0).to(like.dtype)
+    if mode == "soft_inverted":
+        # Control: the least confident pixels get the most weight, at the same mean weight.
+        inv = 1.0 - w
+        return inv * (w.mean() / inv.mean().clamp(min=1e-8))
+    if mode == "soft_shuffled":
+        # Control: the same weight values at random pixels (fixed seed), so only the placement differs.
+        gen = torch.Generator().manual_seed(int(conf.numel()) % (2**31))
+        perm = torch.randperm(w.numel(), generator=gen).to(w.device)
+        return w.reshape(-1)[perm].reshape(w.shape)
+    return w
 
 
 def confidence_depth_loss(

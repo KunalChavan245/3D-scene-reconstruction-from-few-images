@@ -26,6 +26,12 @@ def load_model(args):
         from vggt.models.vggt import VGGT
 
         return VGGT.from_pretrained(args.checkpoint or "facebook/VGGT-1B").to(args.device).eval()
+    if args.model == "mast3r":
+        from fewview3d.priors.mast3r_runner import load_mast3r
+
+        if not args.instantsplat_dir:
+            raise SystemExit("--model mast3r needs --instantsplat-dir")
+        return load_mast3r(args.instantsplat_dir, args.checkpoint, args.device)
     from fewview3d.priors.da3_runner import DEFAULT_CHECKPOINT, load_da3
 
     return load_da3(args.checkpoint or DEFAULT_CHECKPOINT, args.device)
@@ -35,7 +41,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     add_data_args(p)
     p.add_argument("--views", type=int, nargs="*", default=None)
-    p.add_argument("--model", choices=["vggt", "da3"], default="vggt", help="which multi-view model to run")
+    p.add_argument("--model", choices=["vggt", "da3", "mast3r"], default="vggt", help="which multi-view model to run")
+    p.add_argument("--instantsplat-dir", default=None, help="mast3r: InstantSplat checkout (its bundled mast3r/dust3r code)")
     p.add_argument("--checkpoint", default=None,
                    help="default: facebook/VGGT-1B for vggt, depth-anything/DA3-GIANT-1.1 for da3")
     p.add_argument("--device", default="cuda")
@@ -61,6 +68,8 @@ def main():
             if prior is None:
                 if args.model == "vggt":
                     from fewview3d.priors.vggt_runner import run_vggt as run
+                elif args.model == "mast3r":
+                    from fewview3d.priors.mast3r_runner import run_mast3r as run
                 else:
                     from fewview3d.priors.da3_runner import run_da3 as run
                 if model is None:

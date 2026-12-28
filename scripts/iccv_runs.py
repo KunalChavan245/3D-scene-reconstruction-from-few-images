@@ -205,6 +205,13 @@ def build_parts(test: bool) -> dict[str, list[Job]]:
     # matched comparisons the claims need: reference/COLMAP poses with training-pose refinement on DTU
     # (VGGT + refinement was compared with unrefined reference poses only)
     P["matched"] = grid("matched", DTU_SETTINGS, pose="colmap", init="prior", over=dict(optimize_train_poses=True))
+    # seeds 1-2 of the DTU pose-source cells (added 2026-12-28): the matched comparison (both pose sources with
+    # training-pose refinement) first, then the fixed-pose cells; the same options as the seed-0 runs
+    P["seeds_dtu_matched"] = (grid("seeds_dtu_matched", DTU_SETTINGS, (1, 2), pose="colmap", init="prior",
+                                   over=dict(optimize_train_poses=True))
+                              + grid("seeds_dtu_matched", DTU_SETTINGS, (1, 2), pose="vggt", over=dict(optimize_train_poses=True)))
+    P["seeds_dtu_fixed"] = (grid("seeds_dtu_fixed", DTU_SETTINGS, (1, 2), pose="colmap", init="prior", over=dict(split_eval=True))
+                            + grid("seeds_dtu_fixed", DTU_SETTINGS, (1, 2), pose="vggt", over=dict(split_eval=True)))
     P["anysplat_white"] = [replace(j, part="anysplat_white", background="white") for j in P["anysplat"]]
     P["geometry"] = []
     key = [("llff", 3), ("llff", 9), ("mipnerf360", 12), ("mipnerf360", 24)]
@@ -215,7 +222,8 @@ def build_parts(test: bool) -> dict[str, list[Job]]:
     return P
 
 
-ORDER = ["audit", "noise", "dtu", "conf", "recipe", "fsgs", "anysplat", "anysplat_white", "geometry", "corr", "seeds", "why", "matched"]
+ORDER = ["audit", "noise", "dtu", "conf", "recipe", "fsgs", "anysplat", "anysplat_white", "geometry", "corr", "seeds", "why", "matched",
+         "seeds_dtu_matched", "seeds_dtu_fixed"]
 
 
 class Driver:

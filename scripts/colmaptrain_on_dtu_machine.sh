@@ -37,6 +37,12 @@ SP=$("$MC/venv/bin/python" -c "import site; print(site.getsitepackages()[0])")
 echo "$SP" > "$(cat "$B/.sp")/mc_venv.pth"
 source "$B/venv/bin/activate"
 export PYTHONPATH=$R   # this clone's fewview3d before the editable install of ~/mc/repo
+# gsplat compiles / loads its CUDA extension through torch: it needs ninja (in ~/mc/venv/bin, not in this venv's
+# bin) and nvcc. Without them the smoke test failed with "Ninja is required to load C++ extensions" (2026-12-29).
+export PATH=$B/venv/bin:$MC/venv/bin:$PATH
+CU=$(python -c "import torch; print(torch.version.cuda)")
+[ -d /usr/local/cuda-$CU ] && export CUDA_HOME=/usr/local/cuda-$CU PATH=$B/venv/bin:$MC/venv/bin:/usr/local/cuda-$CU/bin:$PATH
+command -v ninja > /dev/null || fail "ninja not found (gsplat needs it)"
 timeout 900 python -m pip install -q --no-deps pycolmap || fail "pip install pycolmap"
 python - "$R" <<'PY' || fail "an import is missing or resolves to the wrong checkout (see above)"
 import importlib, sys

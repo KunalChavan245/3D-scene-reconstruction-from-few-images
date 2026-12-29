@@ -1,6 +1,6 @@
 # Milestone B: vanilla 3DGS on LLFF at 3, 6 and 9 views (leaky protocol)
 
-Run by kunal on a Kaggle T4, finished 2026-12-23. Code at commit `0d0e867` (main after PR #3).
+Run by kunal on a Kaggle T4, finished 2026-12-23. Code at commit `f806699` (main after PR #3).
 Command: `python scripts/run_sweep.py --dataset llff --views 3 6 9 --seeds 0 1 2 --cells colmap:none`
 (full-view COLMAP poses, `init=sfm_train`, no depth prior, 10k steps, LLFF at 1/8 resolution, raw images as pinhole).
 72 runs, about 6 to 8 minutes each. Numbers are copied from the `RESULTS.md` and the run log kunal sent back; nothing here is estimated.

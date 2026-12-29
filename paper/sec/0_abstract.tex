@@ -1,9 +1,10 @@
 \begin{abstract}
 Few-view novel view synthesis is almost always evaluated with camera poses that COLMAP estimates from \emph{all} images of a scene, including the held-out test views.
 We measure what this hides.
-In 4{,}067 runs on LLFF, Mip-NeRF 360 and DTU, we replace these poses with poses estimated from the training images alone, while matching the initial point cloud and test-time pose refinement.
-The cost of honest poses grows with the number of views although their error does not: from nothing at 3 views to $0.93$\dB at 9 LLFF views, $1.84$\dB at 9 DTU views and $3.07$\dB at 48 Mip-NeRF 360 views, and from $0.25$ to $0.50$\,mm in DTU Chamfer distance.
-It holds for three pose estimators (VGGT, Depth Anything 3, MASt3R) and two methods (3DGS, FSGS).
+In 4{,}244 runs on LLFF, Mip-NeRF 360 and DTU, we replace these poses with poses estimated from the training images alone, while matching the initial point cloud and test-time pose refinement.
+With feed-forward pose estimators, the cost of honest poses grows with the number of views although their error does not: from nothing at 3 views to $0.93$\dB at 9 LLFF views, $1.84$\dB at 9 DTU views and $3.07$\dB at 48 Mip-NeRF 360 views, and from $0.25$ to $0.50$\,mm in DTU Chamfer distance.
+It holds for three such estimators (VGGT, Depth Anything 3, MASt3R) and two methods (3DGS, FSGS).
+It is not a cost of honest poses in general: COLMAP run on the training images alone costs at most $0.6$\dB where it registers every view, but on Mip-NeRF 360 it does so in only 1 or 2 of 7 scenes.
 The usual protocol hides most of this cost: without test-pose refinement it is two to four times larger, a sparse SfM initialisation flips its sign at 3 views, and scoring on a held-out half of each test image removes the apparent 3-view advantage of honest poses.
 Refining the training poses recovers about two thirds of it.
 We release code, splits and all per-run results, and recommend how few-view results should be reported.

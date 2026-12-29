@@ -4,7 +4,7 @@
 \begin{figure}[t]
   \centering
   \includegraphics[width=\linewidth]{figures/pose_cost.pdf}
-  \caption{\textbf{The cost of honest poses grows with the number of views on three datasets, and the protocol hides most of it.}
+  \caption{\textbf{The cost of feed-forward honest poses grows with the number of views on three datasets, and the protocol hides most of it.}
   PSNR with reference poses (full-view COLMAP; robot-arm calibration on DTU) minus PSNR with VGGT poses from the training images only, both starting from the same VGGT point cloud, no depth prior.
   Orange: test cameras scored at their aligned poses. Blue: after the standard per-image test-pose refinement. Green: training poses also refined, for both pose sources. Yellow: Depth Anything 3 as the honest estimator. Pink: FSGS instead of our 3DGS pipeline.
   LLFF, Mip-NeRF 360 (12, 24 views) and DTU lines: three seeds; 48 views, DA3 and FSGS: seed 0. The 24-view green point comes from a separate session whose fixed-pose gap is $1.78$ rather than $1.82$\dB.}
@@ -19,10 +19,11 @@ Feed-forward geometry models such as DUSt3R~\cite{wang2024dust3r}, MASt3R~\cite{
 The two evaluation styles differ in three things at once: the \emph{pose source}, the \emph{initial point cloud}, and \emph{test-pose refinement}.
 How much the honest setting costs, and how much the choices around it change the answer, has not been measured.
 
-We measure it with controls for each factor, on forward-facing (LLFF~\cite{mildenhall2019llff}, 3/6/9 views), 360° (Mip-NeRF 360~\cite{barron2022mipnerf360}, 12/24/48 views) and object-centric scenes with ground-truth geometry (DTU~\cite{jensen2014dtu}, 3/6/9 views), with three honest pose estimators, two reconstruction methods and 4{,}067 training runs.
+We measure it with controls for each factor, on forward-facing (LLFF~\cite{mildenhall2019llff}, 3/6/9 views), 360° (Mip-NeRF 360~\cite{barron2022mipnerf360}, 12/24/48 views) and object-centric scenes with ground-truth geometry (DTU~\cite{jensen2014dtu}, 3/6/9 views), with three feed-forward honest pose estimators, COLMAP on the training views only, two reconstruction methods and 4{,}244 training runs.
 Our findings are:
 \begin{itemize}
-  \item \textbf{The cost of honest poses grows with the number of views} (\cref{fig:pose_cost}), from slightly negative at 3 views ($-0.37$\dB on LLFF, $-0.63$\dB on DTU) to $1.84$\dB at 9 DTU views and $3.07$\dB at 48 Mip-NeRF 360 views, while the pose error does not grow. It holds in 28 of 30 scenes, for VGGT, Depth Anything 3 and MASt3R poses, for plain 3DGS and FSGS, and in DTU geometry, where the Chamfer gap grows from $0.25$ to $0.50$\,mm in every seed.
+  \item \textbf{The cost of feed-forward poses grows with the number of views} (\cref{fig:pose_cost}), from slightly negative at 3 views ($-0.37$\dB on LLFF, $-0.63$\dB on DTU) to $1.84$\dB at 9 DTU views and $3.07$\dB at 48 Mip-NeRF 360 views, while the pose error does not grow. It holds in 28 of 30 scenes, for VGGT, Depth Anything 3 and MASt3R poses, for plain 3DGS and FSGS, and in DTU geometry, where the Chamfer gap grows from $0.25$ to $0.50$\,mm in every seed.
+  \item \textbf{It is a property of these estimators, not of honest poses in general.} Where COLMAP on the training views registers every view, it costs $0.12$ to $0.59$\dB, and $0.46$\dB at 48 views against VGGT's $3.10$ on the same scenes. But it registers every view in only 1, 1 and 2 of 7 Mip-NeRF 360 scenes at 12, 24 and 48 views: honest poses trade coverage against accuracy.
   \item \textbf{The standard protocol hides most of it.} Without test-pose refinement the cost is $2.2$ to $3.7$ times larger from 6 views up; sparse SfM initialisation makes honest poses look $1.29$\dB better at 3 views; scored on a held-out half of each test image~\cite{martinbrualla2021nerfw}, part of the refinement gain turns out to be image fitting, and VGGT's apparent 3-view advantage disappears; and on DTU, image metrics and geometry disagree on which pose source wins.
   \item \textbf{Why the cost is small at few views is only partly explained, but part of it can be recovered.} VGGT's errors cost far less than random errors of the same size in degrees; we test and reject two explanations, and image-space error predicts the cost better but not fully. Refining the training poses recovers about two thirds of the cost on Mip-NeRF 360 and all of it in PSNR (not in geometry) on DTU.
 \end{itemize}

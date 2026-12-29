@@ -10,8 +10,9 @@ prior actually helps?
 > baseline (AnySplat), controlled pose noise, a split-image audit of test-pose refinement, a confidence-weighting
 > test and an honest baseline recipe; later the same day, 3 DTU seeds, a λ sweep at Mip-NeRF 360, 48 views,
 > MASt3R as a third pose estimator and InstantSplat at 10k iterations.
-> **Main result:** the cost of honest poses grows with the number of views on all three datasets, for both
-> methods, in image metrics and in geometry. The usual evaluation choices hide most of it.
+> **Main result:** the cost of honest (feed-forward) poses grows with the number of views on all three datasets,
+> for both methods, in image metrics and in geometry. SfM on the training photos alone avoids most of it where it
+> works, but fails to register most Mip-NeRF 360 scenes. The usual evaluation choices hide most of it.
 > Nothing here claims to beat another method.
 > Detailed results: [docs/results/2026-12-28_iccv_runs.md](docs/results/2026-12-28_iccv_runs.md).
 
@@ -33,6 +34,10 @@ photos (leaky). Right: VGGT poses from the 9 photos only (honest). Both start fr
      - DTU 3 / 6 / 9 views: −0.59 / +0.76 / +1.95 dB.
    - FSGS shows the same pattern, and so does DTU geometry: Chamfer cost +0.25 / +0.33 / +0.50 mm (3 seeds).
    - A second and a third pose estimator (Depth Anything 3, MASt3R) show the same growth with views.
+   - This is the cost of **feed-forward** pose estimators. COLMAP run on the training photos alone, where it
+     registers every view, costs only 0.1–0.6 dB (Mip-NeRF 360 48 views: 0.46 vs VGGT's 3.10 dB). But it
+     registered only 2 of 7 Mip-NeRF 360 scenes even at 48 views (1 of 7 at 12 and 24), and 7–8 of 8 on LLFF.
+     Caveat: the reference and test cameras also come from COLMAP, which may favour it.
 2. **Evaluation choices hide most of that cost.**
    - Without test-pose refinement the cost is 2 to 3 times larger.
    - With it, part of the gain is image fitting. On the unseen half of each test image (the NeRF-W split

@@ -31,7 +31,7 @@ photos (leaky). Right: VGGT poses from the 9 photos only (honest). Both start fr
      - LLFF 3 / 6 / 9 views: −0.36 / +0.59 / +0.84 dB.
      - Mip-NeRF 360 12 / 24 / 48 views: +0.88 / +1.86 / +3.06 dB (48 views: seed 0; grows in 7 of 7 scenes).
      - DTU 3 / 6 / 9 views: −0.59 / +0.76 / +1.95 dB.
-   - FSGS shows the same pattern, and so does DTU geometry: Chamfer cost +0.24 / +0.34 / +0.49 mm.
+   - FSGS shows the same pattern, and so does DTU geometry: Chamfer cost +0.25 / +0.33 / +0.50 mm (3 seeds).
    - A second and a third pose estimator (Depth Anything 3, MASt3R) show the same growth with views.
 2. **Evaluation choices hide most of that cost.**
    - Without test-pose refinement the cost is 2 to 3 times larger.
@@ -40,7 +40,8 @@ photos (leaky). Right: VGGT poses from the 9 photos only (honest). Both start fr
    - The apparent 3-view win of honest poses on LLFF disappears on the unseen half and with FSGS (it holds on
      DTU).
 3. **Image metrics and geometry disagree.**
-   - On DTU, the monocular depth prior adds 2–3 dB of PSNR but makes the geometry worse.
+   - On DTU, the monocular depth prior adds 2–4 dB of PSNR but makes the geometry worse (all settings and 3 seeds;
+     8–12 of 13 scans).
    - FSGS beats our 3DGS in PSNR but has worse geometry.
    - At 3 views, VGGT poses win in PSNR but lose in Chamfer.
 4. **VGGT's pose errors cost far less than random errors of the same size.**

@@ -183,7 +183,7 @@ The controlled perturbations confirm that the same error costs more with more vi
 Training-pose refinement recovers most of an injected error ($4.34\to1.73$\dB for $1°$ at 24 views).
 But VGGT's errors cost far less than random errors of their size: at 9 LLFF views its $0.23°$ error costs $0.84$\dB, less than a random $0.1°$ error ($1.19$\dB), and at 24 Mip-NeRF 360 views its $0.64°$ error costs less than a random $0.3°$ one ($1.86$ \vs $2.60$\dB).
 
-Two explanations fixed in advance are rejected (\cref{sec:why_tests} in the appendix): agreement between cameras explains only a shared focal error, which is nearly free, and agreement between VGGT's poses and its initial point cloud leaves the cost of injected errors unchanged ($3.41\to3.32$\dB at 9 LLFF views).
+Two explanations fixed in advance are rejected (\cref{sec:why_tests}): agreement between cameras explains only a shared focal error, which is nearly free, and agreement between VGGT's poses and its initial point cloud leaves the cost of injected errors unchanged ($3.41\to3.32$\dB at 9 LLFF views).
 A post hoc predictor, the epipolar error of COLMAP's feature tracks in pixels, ranks the cost far better than rotation in degrees (Spearman $\rho=0.63$ to $0.83$ \vs $0.05$ to $0.58$) but still overestimates VGGT's cost.
 So VGGT's low cost is only partly explained; what the experiments do show is that pose error in degrees is a poor predictor of reconstruction quality.
 
@@ -219,7 +219,7 @@ On DTU (three seeds) it gains $0.27$, $1.15$ and $2.43$\dB for VGGT poses but on
 They do not lead in geometry in any seed: Chamfer is $3.68$ \vs $3.48$, $3.50$ \vs $3.20$ and $3.48$ \vs $3.14$\,mm, and training-pose refinement makes Chamfer worse at 6 and 9 views for both pose sources (\eg $2.88\to3.14$\,mm for reference poses at 9 views), another case where image metrics and geometry disagree.
 
 With the monocular prior the gaps shrink in the same way ($-0.14\to-0.10$ at 3 LLFF views, $0.89\to0.29$ at 12 Mip-NeRF 360 views).
-Misregistered test cameras explain only about $0.1$\dB of the cost: tuning the test focal length with the pose closes $1.78\to1.67$\dB at 24 views (\cref{sec:misreg} in the appendix).
+Misregistered test cameras explain only about $0.1$\dB of the cost: tuning the test focal length with the pose closes $1.78\to1.67$\dB at 24 views (\cref{sec:misreg}).
 
 \begin{table*}[t]
   \centering

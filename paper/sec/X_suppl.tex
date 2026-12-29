@@ -397,7 +397,7 @@ Its score also depends on the background colour that fills pixels no Gaussian co
 \subsection{Test-camera misregistration and renders}
 \label{sec:misreg}
 The reference test cameras use VGGT's mean focal length, and test-pose refinement corrects only rotation and translation, so part of the cost could be a misregistered test camera.
-Re-scoring the 24-view runs with the test focal tuned jointly with the pose closes only $0.1$\dB of the gap ($1.78\to1.67$ with fixed and $0.52\to0.40$ with refined training poses; \cref{tab:misreg} in the appendix), and running test-pose refinement three times longer changes PSNR by at most $0.01$\dB.
+Re-scoring the 24-view runs with the test focal tuned jointly with the pose closes only $0.1$\dB of the gap ($1.78\to1.67$ with fixed and $0.52\to0.40$ with refined training poses; \cref{tab:misreg}), and running test-pose refinement three times longer changes PSNR by at most $0.01$\dB.
 
 \begin{table}[H]
   \centering
@@ -449,7 +449,7 @@ Further renders and fly-through videos of the latest runs (the median-gap and la
   \label{tab:runtime}
 \end{table}
 \noindent Training time excludes scoring and test-pose refinement; the logged wall time per run, including both, had a median of $2.9$ (DTU) to $5.9$\,min (split-image audit) per part of that session.
-The priors are cheap by comparison: timed afterwards on one RTX 4090 for six scene/view settings, VGGT-1B inference takes $0.14$\,s for 3 views, $0.35$--$0.41$\,s for 9--12 and $0.99$\,s for 24 (peak memory $7.2$--$9.9$\,GB), and Depth Anything V2 depth for all training views $0.11$--$0.70$\,s, both excluding model loading.
+The priors are cheap by comparison: timed afterwards on one RTX 4090 for six scene/view settings, VGGT-1B inference takes $0.14$\,s for 3 views, $0.35$--$0.41$\,s for 9--12 and $0.99$\,s for 24 (peak memory $7.2$--$9.9$\,GB), and Depth Anything V2 depth for all training views $0.11$--$0.70$\,s, excluding model loading.
 Not logged, and so not reported: COLMAP, FSGS and AnySplat run times, and DTU Chamfer scoring (CPU).
 All experiments ran on rented $8\times$ RTX 4090 machines; no run needed more than one GPU or more than 24\,GB.
 
@@ -457,4 +457,4 @@ All experiments ran on rented $8\times$ RTX 4090 machines; no run needed more th
 % The review build (\usepackage[review]{cvpr}) does not print the public GitHub link (CVF rule:
 % no link to the public codebase during review); the code goes in the supplementary zip instead.
 Code, splits, run scripts and every aggregated table are \iftoggle{cvprfinal}{at \url{https://github.com/KunalChavan245/3D-scene-reconstruction-from-few-images}}{in the anonymised code archive in the supplementary material, and will be made public}.
-Each run writes its configuration, per-image metrics before and after test-pose refinement, the test cameras and the VGGT pose error to a \texttt{results.json}.
+Each run stores its configuration, per-image metrics before and after test-pose refinement, test cameras and pose error in a \texttt{results.json}.

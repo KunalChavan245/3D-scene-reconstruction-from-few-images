@@ -309,3 +309,24 @@ MASt3R points, at LLFF 3/9v and Mip-NeRF 360 12/24v (the DA3 check's settings).
 - **Prediction**: 10k iterations raise 360 24v by at least 1 dB.
 - **Counts against our "InstantSplat is below the honest 3DGS pipeline" reading**: at 10k it reaches or beats
   VGGT poses + training-pose refinement at the same setting (21.72 dB at 360 24v).
+
+## COLMAP on the training views only (added 2026-12-29; written before any of these runs)
+
+Run by `scripts/colmaptrain_on_dtu_machine.sh`. Reviewers' obvious question: at 24-48 views, why not run SfM on
+the training photos instead of a feed-forward model? Poses from pycolmap on the training views only (SIFT tuned
+for small images, exhaustive matching, incremental mapping, one shared SIMPLE_PINHOLE camera), at LLFF 3/6/9 and
+Mip-NeRF 360 12/24/48 views, seed 0. Init: VGGT's depth unprojected through the COLMAP-train cameras (the same
+kind of init as the VGGT cell), so only the poses and focal length differ. Test cameras mapped by Sim(3) and
+refined, as for VGGT. A scene whose training views are not all registered is a failure: no run, counted.
+Training-pose refinement added at 360 24/48v.
+
+- **Comparison**: cost(COLMAP-train) = COLMAP-all poses + VGGT init (part `audit`, `views48`) minus COLMAP-train,
+  on the scenes COLMAP-train reconstructed, next to the VGGT cost on the same scenes.
+- **Prediction**: COLMAP-train registers every scene at 360 24/48v and LLFF 9v, and fails on some scenes at
+  LLFF 3v and 360 12v. Where it registers, its rotation error is below VGGT's, and at 360 24/48v its cost is
+  below VGGT's cost by at least half.
+- **Reading, fixed now**: if the COLMAP-train cost at 360 48v is ≤ 0.5 dB, the paper says "at dense views,
+  SfM on the training photos removes most of the cost; the cost we measure is that of feed-forward
+  estimators, and it matters in the few-view regime where SfM fails or is worse". If it is ≥ 1.5 dB, the cost
+  is general to honest poses, not specific to feed-forward models. In between: report as partial.
+  Registration failures at low view counts are reported as results, not hidden.

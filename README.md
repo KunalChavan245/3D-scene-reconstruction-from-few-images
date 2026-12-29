@@ -5,10 +5,11 @@ input photos (3 to 9 on LLFF and DTU, 12 or 24 on Mip-NeRF 360), not from COLMAP
 scene. How much of the published quality survives? Which evaluation choices hide the difference? And which depth
 prior actually helps?
 
-> **Status (28 Dec 2026).** About 3,570 GPU training runs on real data. The 28 Dec pre-ICCV run added:
+> **Status (28 Dec 2026).** About 4,100 GPU training runs on real data. The 28 Dec pre-ICCV run added:
 > a third dataset with ground-truth geometry (DTU), a second reconstruction method (FSGS), a feed-forward
 > baseline (AnySplat), controlled pose noise, a split-image audit of test-pose refinement, a confidence-weighting
-> test and an honest baseline recipe.
+> test and an honest baseline recipe; later the same day, 3 DTU seeds, a λ sweep at Mip-NeRF 360, 48 views,
+> MASt3R as a third pose estimator and InstantSplat at 10k iterations.
 > **Main result:** the cost of honest poses grows with the number of views on all three datasets, for both
 > methods, in image metrics and in geometry. The usual evaluation choices hide most of it.
 > Nothing here claims to beat another method.
@@ -28,10 +29,10 @@ photos (leaky). Right: VGGT poses from the 9 photos only (honest). Both start fr
 1. **The cost of honest poses grows with the number of views.**
    - PSNR cost (COLMAP poses minus VGGT poses, same VGGT init, test poses refined):
      - LLFF 3 / 6 / 9 views: −0.36 / +0.59 / +0.84 dB.
-     - Mip-NeRF 360 12 / 24 views: +0.88 / +1.86 dB.
+     - Mip-NeRF 360 12 / 24 / 48 views: +0.88 / +1.86 / +3.06 dB (48 views: seed 0; grows in 7 of 7 scenes).
      - DTU 3 / 6 / 9 views: −0.59 / +0.76 / +1.95 dB.
    - FSGS shows the same pattern, and so does DTU geometry: Chamfer cost +0.24 / +0.34 / +0.49 mm.
-   - A second pose estimator (Depth Anything 3) gives the same costs.
+   - A second and a third pose estimator (Depth Anything 3, MASt3R) show the same growth with views.
 2. **Evaluation choices hide most of that cost.**
    - Without test-pose refinement the cost is 2 to 3 times larger.
    - With it, part of the gain is image fitting. On the unseen half of each test image (the NeRF-W split
@@ -49,7 +50,7 @@ photos (leaky). Right: VGGT poses from the 9 photos only (honest). Both start fr
    - Pose-geometry consistency is rejected too. The cost follows image-space error better than degrees, but
      the question stays open (see [Open question](#open-question)).
 5. **Training-pose refinement removes most of what remains.** At Mip-NeRF 360 24 views the gap shrinks from 1.78
-   to 0.53 dB. On DTU, with refinement for both pose sources, VGGT is ahead in PSNR (+0.28 to +0.79 dB) but behind
+   to 0.53 dB (48 views: 3.06 to 0.97, so it still grows). On DTU, with refinement for both pose sources, VGGT is ahead in PSNR (+0.30 to +0.67 dB, 3 seeds) but behind
    in Chamfer at every view count. An honest recipe fixed before the run (VGGT poses + init, training-pose refinement, VGGT depth)
    matches or beats the usual leaky protocol in 7 of 8 settings and has the best DTU geometry.
 6. **Depth priors.**
@@ -58,7 +59,8 @@ photos (leaky). Right: VGGT poses from the 9 photos only (honest). Both start fr
    - Weighting VGGT depth by its own confidence hurts. A diagnostic (inverted and shuffled weights) supports
      the explanation: confidence is high where views already overlap.
 7. **Baselines.**
-   - InstantSplat, rerun on our splits, is 0.2 dB above our best tuned 3-view LLFF setting.
+   - InstantSplat, rerun on our splits, is 0.2 dB above our best tuned 3-view LLFF setting at its default
+     1,000 iterations. At 10,000 iterations it gets worse everywhere (Mip-NeRF 360 24 views 18.42 → 15.71 dB).
    - AnySplat (feed-forward, pose-free) is below the honest 3DGS pipeline in every setting and does not
      improve with more views.
 

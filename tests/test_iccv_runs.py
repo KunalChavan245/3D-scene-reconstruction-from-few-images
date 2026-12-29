@@ -37,6 +37,14 @@ def test_part_sizes_and_fixed_settings():
     assert n["fsgs"] == 2 * (2 * 8 + 2 * 7 + 15)  # 90
     assert n["anysplat"] == (3 * 8 + 2 * 7 + 3 * 15) + (8 + 7)  # 98
     assert n["corr"] == 3 * (2 * 8 + 2 * 7)  # 90
+    assert n["seeds_dtu_fixed"] == 2 * 3 * 15 * 2  # 180
+    assert n["seeds_dtu_mono"] == 2 * 3 * 15 * 2  # 180
+    assert n["seeds_views48"] == 4 * 7 * 2  # 56
+    assert n["colmaptrain"] == 3 * 7 + 3 * 8 + 2 * 7  # 59
+    assert P["colmaptrain"][0].views == 48 and P["colmaptrain"][0].pose == "colmaptrain"
+    fixed = {j.out(Path("w")).name for j in P["seeds_dtu_fixed"] if j.scene == "scan8" and j.views == 3}
+    assert fixed == {"pose-colmap_prior-none_3v_seed1_init-prior", "pose-vggt_prior-none_3v_seed1",
+                     "pose-colmap_prior-none_3v_seed2_init-prior", "pose-vggt_prior-none_3v_seed2"}
     # no part reads an earlier result: every job is fully specified here
     for j in P["recipe"]:
         c = j.cfg()

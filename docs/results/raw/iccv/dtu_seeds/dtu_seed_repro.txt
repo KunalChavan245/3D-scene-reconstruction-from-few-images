@@ -1,0 +1,15 @@
+cell                   runs     old     new   diff  max |run diff|
+colmap 3 1               15   19.62   19.64  +0.03            0.82
+colmap 3 2               15   19.40   19.44  +0.03            0.84
+colmap 6 1               15   22.04   22.12  +0.08            0.62
+colmap 6 2               15   21.80   21.68  -0.11            0.52
+colmap 9 1               15   25.64   25.53  -0.10            0.90
+colmap 9 2               15   25.20   25.30  +0.10            0.61
+vggt 3 1                 15   20.25   20.30  +0.05            1.16
+vggt 3 2                 15   20.08   20.22  +0.14            1.31
+vggt 6 1                 15   21.35   21.27  -0.09            1.27
+vggt 6 2                 15   21.02   21.05  +0.04            0.67
+vggt 9 1                 15   23.60   23.71  +0.11            0.85
+vggt 9 2                 15   23.68   23.54  -0.14            1.28
+180 of 180 runs retrained, 180 with a Chamfer score
+REPRODUCED (every cell mean within 0.15 dB)

@@ -1,5 +1,16 @@
-\section{Protocol}
+\section{Problem setup and protocols}
 \label{sec:protocol}
+
+\paragraph{Problem formulation.}
+A scene has images $\mathcal{I}$, split into $N$ training views $\mathcal{T}_N$ and test views $\mathcal{V}$.
+A reconstruction method takes $\mathcal{T}_N$, training cameras $P$ and initial points $X$, and is scored by PSNR on $\mathcal{V}$.
+Reference cameras $P^{\text{ref}}$ come from SfM on all of $\mathcal{I}$ (or calibration); an honest estimator $E$ sees only $\mathcal{T}_N$ and returns cameras $P^{E}$ and points $X^{E}$.
+We measure
+\begin{equation}
+  \Delta_E(N) = \mathrm{PSNR}\big(P^{\text{ref}}, X^{E}\big) - \mathrm{PSNR}\big(P^{E}, X^{E}\big),
+  \label{eq:cost}
+\end{equation}
+with $X^{E}$ moved into the reference frame for the first term, so that only the cameras differ; the protocols below define each term.
 
 \paragraph{Splits.}
 Images are sorted by name, every eighth image is held out for testing, and $N$ training views are taken at evenly spaced positions among the rest~\cite{niemeyer2022regnerf}.
@@ -37,7 +48,7 @@ A \emph{correlated} variant gives every camera an error of the same size but let
 \paragraph{Controlling the initialisation.}
 The two protocols differ in two ways at once: the poses and the initial points.
 To separate them we add a control in which COLMAP poses start from the \emph{same} VGGT point cloud, moved into the COLMAP frame with the similarity transform between the training cameras (``COLMAP poses, VGGT init'').
-We call the PSNR difference between this control and the honest protocol the \emph{cost of honest poses} from that estimator.
+The PSNR difference between this control and the honest protocol is the \emph{cost of honest poses} from that estimator, $\Delta_E(N)$ in \cref{eq:cost}.
 
 \paragraph{Training-pose refinement.}
 As an ablation, the training cameras can be refined jointly with the Gaussians: each camera except the first (which anchors the frame) carries an $\mathfrak{se}(3)$ correction whose translation is expressed in units of the training-camera extent, so one learning rate ($10^{-4}$ by default) means the same in every scene.

@@ -217,6 +217,13 @@ def build_parts(test: bool) -> dict[str, list[Job]]:
     # geometry flip) and Mip-NeRF 360 at 48 views (part views48)
     P["seeds_dtu_mono"] = (grid("seeds_dtu_mono", DTU_SETTINGS, (1, 2), pose="colmap", prior="mono", init="prior")
                            + grid("seeds_dtu_mono", DTU_SETTINGS, (1, 2), pose="vggt", prior="mono"))
+    # COLMAP on the training views only as the honest pose source (added 2026-12-29; poses from
+    # scripts/colmap_train_poses.py, VGGT depth as init in its frame). 48 views first: the smoke test uses the
+    # first job, and scenes whose training views were not all registered have no prior and fail on purpose.
+    ct = [("mipnerf360", 48), ("mipnerf360", 24), ("mipnerf360", 12), ("llff", 9), ("llff", 6), ("llff", 3)]
+    P["colmaptrain"] = (grid("colmaptrain", ct, pose="colmaptrain", over=dict(split_eval=True))
+                        + grid("colmaptrain", [("mipnerf360", 48), ("mipnerf360", 24)], pose="colmaptrain",
+                               over=dict(optimize_train_poses=True)))
     # depth-prior weight sweep at Mip-NeRF 360 12v (added 2026-12-28; the lambda claim rested on LLFF 3v only).
     # Needs the mono depth maps of the 12-view training images (scripts/queue2_iccv.sh computes them).
     lam = []
@@ -257,7 +264,7 @@ def build_parts(test: bool) -> dict[str, list[Job]]:
 
 ORDER = ["audit", "noise", "dtu", "conf", "recipe", "fsgs", "anysplat", "anysplat_white", "geometry", "corr", "seeds", "why", "matched",
          "seeds_dtu_matched", "seeds_dtu_fixed", "lambda360", "views48",
-         "mast3r", "seeds_dtu_mono", "seeds_views48"]
+         "mast3r", "seeds_dtu_mono", "seeds_views48", "colmaptrain"]
 
 
 class Driver:

@@ -225,6 +225,37 @@ All numbers below are copied from the aggregated result tables in the repository
 
 \section{Additional results}
 
+\subsection{Depth priors}
+\label{sec:priors}
+
+
+
+Depth priors give small gains that shrink with the number of views (\cref{tab:priors}): under VGGT poses the monocular prior adds $0.67$\dB at 3 LLFF views and $0.17$\dB at 24 Mip-NeRF 360 views.
+At the shared default weight $\lambda=0.05$ the monocular prior has the best PSNR everywhere; with the weight tuned (at 3 LLFF and 12 Mip-NeRF 360 views, \cref{tab:lambda}) the two are tied in PSNR ($18.18$ \vs $18.11$; $17.85$ \vs $17.78$) and VGGT depth is better in SSIM and LPIPS.
+On DTU the monocular prior's large PSNR gains come with worse geometry (\cref{sec:flips}).
+Per scene, priors almost never hurt under honest poses with the dense VGGT start, whereas under the usual COLMAP poses with sparse SfM points their largest gains and their only sizeable losses come from repairing or disturbing the sparse start (\cref{fig:scene_map}).
+
+Weighting VGGT depth by VGGT's own confidence is below uniform weighting in every setting, because VGGT is most confident where other training views already constrain the scene; a test with inverted and shuffled weights supports this (\cref{sec:conf}).
+
+\subsection{Why VGGT's errors are cheap: tests}
+\label{sec:why_tests}
+\emph{Agreement between cameras explains the focal part only.}
+A 2\% focal error shared by all cameras costs almost nothing ($0.10$ to $0.15$\dB on LLFF, against $1.68$ to $4.09$\dB when independent per camera).
+For rotation, correlated errors are no cheaper on LLFF ($2.62$ \vs $2.18$\dB at 6 views) and only 25 to 30\% cheaper on Mip-NeRF 360, and VGGT's errors relative to neighbouring cameras ($0.20°$ to $0.71°$ in rotation, $2.6°$ to $5.0°$ in translation direction) are as large as random errors that cost 1 to 3\dB.
+So inter-camera consistency does not explain why VGGT's rotation and translation errors are cheap.
+
+\emph{Pose--geometry consistency.} A remaining candidate is that VGGT's cameras and its point cloud come from one network and agree with each other, whereas the perturbation experiments move the cameras away from an initial cloud that stays aligned with the exact poses.
+We test this by unprojecting the initial cloud through the perturbed cameras, and in reverse by giving VGGT's poses a cloud that agrees with the exact cameras; predictions and rejection criteria were fixed before the runs.
+The main test rejects it: with the initial cloud unprojected through the perturbed cameras the cost is unchanged ($3.41\to3.32$\dB for a $0.3°$ rotation error and $3.19\to3.09$\dB for 3\% translation at 9 LLFF views; $2.63\to2.66$ and $4.87\to5.01$\dB at 24 Mip-NeRF 360 views; each paired with its own control, whose two clouds differ by at most $0.12$\dB), far above the half we had required.
+In the reverse case, VGGT's poses with a cloud that agrees with the exact cameras lose only $0.22$ and $0.18$\dB, between our thresholds for support and rejection.
+So two explanations are tested and rejected: agreement between cameras (except for a shared focal error) and agreement between poses and initial geometry.
+\emph{Image-space error (exploratory, post hoc).}
+After these results we tested one more predictor, with its criterion written down before any number was computed: the symmetric epipolar distance, in pixels, of COLMAP's feature tracks under the estimated cameras, which lets rotation, translation and focal errors cancel.
+Over the perturbed camera sets and VGGT's cameras, it ranks the PSNR cost far better than rotation in degrees (Spearman $\rho=0.63$ to $0.83$ \vs $0.05$ to $0.58$), best of the candidates in all five settings.
+On LLFF, VGGT's errors are small in the image ($0.6$\,px against $1.5$\,px for a random $0.3°$ rotation), so its rotation, translation and focal errors partly cancel.
+The criterion is met only in part: a fit on the perturbed sets still overestimates VGGT's cost in every setting ($1.61$ predicted \vs $0.87$\dB at 9 LLFF views), halves the error of the degree fit only at 24 Mip-NeRF 360 views, and on Mip-NeRF 360 VGGT's image-space error is as large as the random noise's although it costs less.
+So VGGT's low cost is only partly explained; what the experiments do show is that pose error in degrees is a poor predictor of reconstruction quality, and image-space error a much better one.
+
 \subsection{Depth-loss weight}
 \label{sec:lambda}
 \begin{table}[H]

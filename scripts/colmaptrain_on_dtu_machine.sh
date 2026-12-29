@@ -22,6 +22,8 @@ POLL=${POLL:-60}; PACK_EVERY=${PACK_EVERY:-300}
 say() { echo "[$(date -u +%H:%M) UTC] $*"; }
 fail() { say "CT FAILED: $*"; exit 1; }
 exec < /dev/null
+TS=$(date +%s)   # if the DTU job has already ended, cost counts from here
+grep -qE "DTU FINISHED|DTU FAILED" "$DTU_LOG" 2>/dev/null && DTU_DONE_AT_START=1 || DTU_DONE_AT_START=0
 mkdir -p "$B" "$LOGD"
 say "COLMAP-train control: commit $COMMIT; base $B; no new run after \$$MAX_COST, hard stop \$$HARD_COST (counted after DTU)"
 
@@ -101,7 +103,7 @@ say "== waiting for DTU FINISHED / DTU FAILED in $DTU_LOG"
 while ! grep -qE "DTU FINISHED|DTU FAILED" "$DTU_LOG" 2>/dev/null; do sleep "$POLL"; done
 while pgrep -f "run_sweep.py.*$MC/runI" > /dev/null || pgrep -f "iccv_runs.py --parts seeds" > /dev/null; do sleep 20; done
 say "DTU job ended: $(grep -E 'DTU FINISHED|DTU FAILED' "$DTU_LOG" | tail -n 1 | cut -c1-80)"
-T1=$(date +%s); date +%s > "$B/iccv_t0"
+T1=$(date +%s); [ "$DTU_DONE_AT_START" = 1 ] && T1=$TS; echo "$T1" > "$B/iccv_t0"
 hours() { python -c "import time; print((time.time() - $T1) / 3600)"; }
 cost() { python -c "print(round($(hours) * $RATE, 2))"; }
 

@@ -119,7 +119,7 @@ def sfm_one(job) -> str:
     out = pdir / f"{MODEL}_{n}views_sfm.npz"
     info_path = pdir / f"{MODEL}_{n}views_sfm.json"
     if info_path.exists() and not args.overwrite:
-        return f"{args.dataset} {name} {n}v: kept ({json.loads(info_path.read_text())['registered']}/{n} registered)"
+        return _line(json.loads(info_path.read_text())) + " [kept]"
     try:
         r = run_sfm(scene.images[tr], names, Path(args.tmp) / f"{args.dataset}_{name}_{n}", threads)
     except Exception as e:  # noqa: BLE001 - a failed reconstruction is a result, not a crash
@@ -139,7 +139,11 @@ def sfm_one(job) -> str:
         np.savez(out, names=np.array(names), w2c=w2c, K=K, hw=np.array(scene.images.shape[1:3]))
     pdir.mkdir(parents=True, exist_ok=True)
     info_path.write_text(json.dumps(info, indent=1))
-    msg = f"{args.dataset} {name} {n}v: {r['registered']}/{n} registered"
+    return _line(info)
+
+
+def _line(info: dict) -> str:
+    msg = f"{info['dataset']} {info['scene']} {info['n_train']}v: {info['registered']}/{info['n_train']} registered"
     if "rot_err_deg" in info:
         msg += f", rot err {info['rot_err_deg']:.2f} deg, relative centre err {info['rel_centre_err']:.3f}"
     return msg + f" ({info['seconds']:.0f} s)"

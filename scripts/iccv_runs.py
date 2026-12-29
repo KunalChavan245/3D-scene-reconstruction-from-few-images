@@ -383,6 +383,13 @@ class Driver:
             return
         est = sum(j.minutes() for j in jobs if not (j.out(a.work_root) / "results.json").exists()) / (a.gpus * per_gpu) / 60
         self.say(f"PART {part}: {len(jobs)} runs, about {est:.1f} h on {a.gpus} GPU(s) | {self.line()}")
+        if part == "colmaptrain":  # only scenes whose training views COLMAP registered in full have a prior
+            has = [j for j in jobs if (a.work_root / "priors" / j.dataset / j.scene / f"colmaptrain_{j.views}views.npz").exists()]
+            self.say(f"colmaptrain: {len(jobs) - len(has)} of {len(jobs)} runs have no full COLMAP-train reconstruction: not run")
+            jobs = has
+            if not jobs:
+                self.status[part] = "nothing to run (no full reconstruction)"
+                return
         if not self.smoke(part, jobs[0]):
             self.status[part] = "skipped (smoke test failed)"
             return

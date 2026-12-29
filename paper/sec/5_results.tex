@@ -1,7 +1,7 @@
 \section{Results}
 \label{sec:results}
 
-\subsection{The cost of honest poses grows with the number of views}
+\subsection{The cost of feed-forward poses grows with the number of views}
 \label{sec:cost}
 
 \begin{table}[t]
@@ -10,7 +10,7 @@
   \setlength{\tabcolsep}{3.2pt}
   \resizebox{\linewidth}{!}{\begin{tabular}{@{}lc ccc cc@{}}
     \toprule
-    & VGGT & \multicolumn{3}{c}{PSNR (test poses refined)} & \multicolumn{2}{c}{Cost of honest poses} \\
+    & VGGT & \multicolumn{3}{c}{PSNR (test poses refined)} & \multicolumn{2}{c}{Cost of VGGT poses} \\
     \cmidrule(lr){3-5}\cmidrule(l){6-7}
     Setting & rot.\,err. & \makecell{Ref.\ poses\\SfM init} & \makecell{Ref.\ poses\\VGGT init} & \makecell{VGGT\\poses} & refined & \makecell{not\\refined} \\
     \midrule
@@ -28,7 +28,7 @@
   \end{tabular}}
   \caption{\textbf{Pose source \vs initialisation \vs test-pose refinement}, no depth prior, PSNR in dB (mean over scenes; three seeds, $^\ast$seed 0, whose 24-view cost is $1.78$\dB; DTU masked).
   Reference poses: full-view COLMAP, on DTU the robot-arm calibration (no SfM init exists there, and none was run at 48 views).
-  Cost of honest poses: reference poses with VGGT init minus VGGT poses (same initial points).
+  Cost of VGGT poses: reference poses with VGGT init minus VGGT poses (same initial points).
   Rotation error: VGGT training cameras against the reference, mean over scenes.}
   \label{tab:controls}
 \end{table}
@@ -51,9 +51,37 @@ The two exceptions, LLFF leaves and orchids, have a negative cost at every view 
 The opposite failure also occurs: on fern at 9 views VGGT's cameras are the most accurate on LLFF ($0.08°$, $0.49$\,px) and still cost $2.2$\dB, the largest LLFF cost (\cref{sec:failure}).
 Since the pose error stays the same, we read this as a resolution effect: with few views the reconstruction is blurry enough to hide a small pose error, and as more views sharpen it, the same error becomes the limit.
 \Cref{sec:why} tests this directly.
-\emph{Why not COLMAP on the training views?} It is the obvious non-learned honest pose source, but it often fails in this regime: run on the training images alone, it registered every view in only 1 of 7 Mip-NeRF 360 scenes at 12 and 24 views and 2 of 7 at 48, and in 7, 7 and 8 of 8 LLFF scenes at 3, 6 and 9 views (one of the 9-view reconstructions is broken, with a relative camera-centre error of $1.36$).
 \iftrainonlycolmap
-% Slot: cost of training-only COLMAP poses on the scenes it registers, against VGGT on the same scenes.
+\begin{table}[t]
+  \centering
+  \small
+  \setlength{\tabcolsep}{2.6pt}
+  \resizebox{\linewidth}{!}{\begin{tabular}{@{}lc cc cc cc cc@{}}
+    \toprule
+    & & \multicolumn{2}{c}{rot.\,err.} & \multicolumn{2}{c}{Cost, refined} & \multicolumn{2}{c}{Cost, not refined} & \multicolumn{2}{c}{Cost, held-out half} \\
+    \cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}\cmidrule(l){9-10}
+    Setting & Registered & CT & VGGT & CT & VGGT & CT & VGGT & CT & VGGT \\
+    \midrule
+    LLFF 3v & 7/8 & 0.24° & 0.18° & 0.15 & 0.04 & 1.07 & 1.02 & 0.19 & 0.42 \\
+    LLFF 6v & 7/8 & 0.22° & 0.26° & 0.13 & 0.81 & 1.96 & 2.66 & 0.15 & 1.34 \\
+    LLFF 9v & 8/8 & 0.33° & 0.23° & 0.59 & 0.87 & 2.94 & 2.90 & 0.66 & 1.46 \\
+    LLFF 9v$^\dagger$ & 7/8 & 0.22° & 0.23° & 0.12 & 1.17 & 2.72 & 3.36 & 0.23 & 1.77 \\
+    360 12v & 1/7 & 0.56° & 0.30° & 0.45 & 0.96 & 2.32 & 1.76 & 0.60 & 1.16 \\
+    360 24v & 1/7 & 0.12° & 0.31° & 0.12 & 1.81 & 2.22 & 4.10 & 0.11 & 1.90 \\
+    360 48v & 2/7 & 0.18° & 0.45° & 0.46 & 3.10 & 3.90 & 6.55 & 0.67 & 3.55 \\
+    \bottomrule
+  \end{tabular}}
+  \caption{\textbf{COLMAP on the training views only (CT) \vs VGGT}, seed 0, on the scenes where CT registered every training view (Registered), against the reference poses with the same VGGT init; PSNR cost in dB. $^\dagger$Without LLFF leaves, whose 9-view CT reconstruction is broken (relative centre error $1.36$); this exclusion was decided after the run. With training-pose refinement at 48 views the costs are $-0.18$ (CT) and $0.74$\dB (VGGT).}
+  \label{tab:colmaptrain}
+\end{table}
+
+\emph{Is the cost specific to feed-forward poses?}
+The obvious non-learned honest source is COLMAP run on the training images alone (\cref{tab:colmaptrain}).
+It often fails in this regime: it registered every view in 7, 7 and 8 of 8 LLFF scenes at 3, 6 and 9 views, but in only 1 of 7 Mip-NeRF 360 scenes at 12 and 24 views and 2 of 7 at 48, against our prediction that it would register every 360 scene at 24 and 48 views.
+Where it succeeds, its cost after test-pose refinement stays small and does not grow: $0.12$ to $0.59$\dB, and $0.46$\dB at 48 views against VGGT's $3.10$\dB on the same two scenes.
+This falls under the reading we fixed before the run (at most $0.5$\dB at 48 views): the growing cost we measure is that of the feed-forward estimators, and it matters where SfM on the training views fails, which on 360° scenes is most of the time.
+The 360 numbers rest on one or two scenes that are probably the easiest ones, so they support no general claim.
+The protocol point holds for CT too: without test-pose refinement it still costs $2.0$ to $3.9$\dB from 6 views up.
 \fi
 The trend does not depend on the estimator or the method (\cref{tab:robust} in the appendix): Depth Anything 3, whose poses are more accurate on Mip-NeRF 360 ($0.42°$ \vs $0.65°$ at 24 views), gives the same costs; MASt3R's cost grows from $-1.04$ to $0.17$\dB (LLFF 3 to 9 views) and from $0.48$ to $1.71$\dB (360, 12 to 24); and FSGS shows the same growth with views and an about three-fold larger cost without test-pose refinement.
 It also holds in geometry: on DTU, VGGT poses give a worse Chamfer distance by $0.25$, $0.33$ and $0.50$\,mm at 3, 6 and 9 views (\cref{tab:dtu}; three seeds, each seed within $0.03$\,mm of the mean).

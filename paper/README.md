@@ -1,6 +1,6 @@
 # Paper draft
 
-Paper draft (v8, final, 29 Dec 2026, aimed at ICCV 2027), in the CVPR 2027 template (no ICCV 2027 kit yet). `workshop/` and the arXiv package in project files still follow v4.
+Paper draft (v9, final, 29 Dec 2026, aimed at ICCV 2027), in the CVPR 2027 template (no ICCV 2027 kit yet). The arXiv package in project files follows v9; `workshop/` still follows v4.
 
 - `main.tex` – entry point; switch between draft / review / camera-ready at the top.
 - `sec/` – one file per section; `X_suppl.tex` is the appendix.

@@ -1,6 +1,7 @@
 """End-to-end tests on the synthetic scene with the CPU reference rasteriser."""
 
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -383,3 +384,25 @@ def test_third_pose_estimator_mast3r(world, tmp_path):
     assert res["metrics"]["psnr"] > 20
     ctrl = ExperimentConfig(init="prior", mv_model="mast3r", **FAST)
     assert ctrl.run_name() == "pose-colmap_prior-none_3v_seed0_init-prior_mv-mast3r"
+
+
+def test_colmaptrain_pose_source(world, tmp_path):
+    """COLMAP-on-training-views poses + VGGT depth scaled into their frame (scripts/colmap_train_poses.py)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("ctp", Path(__file__).resolve().parents[1] / "scripts" / "colmap_train_poses.py")
+    ctp = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ctp)
+    scene, depth, split = world
+    tr = split["train"]
+    vg = fake_multiview_prior(scene, depth, tr, scale=0.7, proc_scale=0.5)  # VGGT-like: other scale, other res
+    H, W = scene.images.shape[1:3]
+    prior, s = ctp.colmaptrain_prior(vg, scene.w2c[tr], scene.K[tr], (H, W))  # "COLMAP-train" = exact cameras
+    assert abs(s - 1 / 0.7) < 1e-3
+    assert np.allclose(prior.depth, vg.depth / 0.7, rtol=1e-3)
+    assert np.allclose(prior.K[:, 0, 0], scene.K[tr][:, 0, 0] * vg.proc_hw[1] / W)
+    save_mv_prior(mv_prior_path(tmp_path, len(tr), model="colmaptrain"), prior)
+    cfg = ExperimentConfig(pose_source="colmaptrain", **FAST)
+    assert cfg.run_name() == "pose-colmaptrain_prior-none_3v_seed0"
+    res = run_experiment(scene, split, cfg, prior_dir=tmp_path, log=None)
+    assert res["diagnostics"]["train_pose_error"]["rot_err_deg_mean"] < 1e-3
+    assert res["metrics"]["psnr"] > 20

@@ -170,7 +170,7 @@ class Views:
 MULTIVIEW_PRIORS = ("vggt", "vggt_conf")
 DEPTH_PRIORS = ("none", "mono", *MULTIVIEW_PRIORS)
 # Multi-view models that can supply honest poses, an initial point cloud and multi-view depth.
-MV_MODELS = ("vggt", "da3", "mast3r")
+MV_MODELS = ("vggt", "da3", "mast3r", "colmaptrain")  # colmaptrain: COLMAP on the training views only (scripts/colmap_train_poses.py)
 POSE_SOURCES = ("colmap", *MV_MODELS)
 
 

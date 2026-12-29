@@ -212,6 +212,18 @@ def build_parts(test: bool) -> dict[str, list[Job]]:
                               + grid("seeds_dtu_matched", DTU_SETTINGS, (1, 2), pose="vggt", over=dict(optimize_train_poses=True)))
     P["seeds_dtu_fixed"] = (grid("seeds_dtu_fixed", DTU_SETTINGS, (1, 2), pose="colmap", init="prior", over=dict(split_eval=True))
                             + grid("seeds_dtu_fixed", DTU_SETTINGS, (1, 2), pose="vggt", over=dict(split_eval=True)))
+    # optional seeds 1-2 for two more seed-0 results of the main tables (added 2026-12-28, for the DTU
+    # fixed-seed rerun, scripts/dtu_fixed_seeds_fresh.sh): the DTU mono-prior cells of part dtu (PSNR vs
+    # geometry flip) and Mip-NeRF 360 at 48 views (part views48)
+    P["seeds_dtu_mono"] = (grid("seeds_dtu_mono", DTU_SETTINGS, (1, 2), pose="colmap", prior="mono", init="prior")
+                           + grid("seeds_dtu_mono", DTU_SETTINGS, (1, 2), pose="vggt", prior="mono"))
+    # COLMAP on the training views only as the honest pose source (added 2026-12-29; poses from
+    # scripts/colmap_train_poses.py, VGGT depth as init in its frame). 48 views first: the smoke test uses the
+    # first job, and scenes whose training views were not all registered have no prior and fail on purpose.
+    ct = [("mipnerf360", 48), ("mipnerf360", 24), ("mipnerf360", 12), ("llff", 9), ("llff", 6), ("llff", 3)]
+    P["colmaptrain"] = (grid("colmaptrain", ct, pose="colmaptrain", over=dict(split_eval=True))
+                        + grid("colmaptrain", [("mipnerf360", 48), ("mipnerf360", 24)], pose="colmaptrain",
+                               over=dict(optimize_train_poses=True)))
     # depth-prior weight sweep at Mip-NeRF 360 12v (added 2026-12-28; the lambda claim rested on LLFF 3v only).
     # Needs the mono depth maps of the 12-view training images (scripts/queue2_iccv.sh computes them).
     lam = []
@@ -229,6 +241,11 @@ def build_parts(test: bool) -> dict[str, list[Job]]:
                     + grid("views48", v48, pose="vggt", over=dict(split_eval=True))
                     + grid("views48", v48, pose="vggt", over=dict(optimize_train_poses=True))
                     + grid("views48", v48, pose="colmap", init="prior", over=dict(optimize_train_poses=True)))
+    P["seeds_views48"] = [j for seed in (1, 2) for j in (
+        grid("seeds_views48", v48, (seed,), pose="colmap", init="prior", over=dict(split_eval=True))
+        + grid("seeds_views48", v48, (seed,), pose="vggt", over=dict(split_eval=True))
+        + grid("seeds_views48", v48, (seed,), pose="vggt", over=dict(optimize_train_poses=True))
+        + grid("seeds_views48", v48, (seed,), pose="colmap", init="prior", over=dict(optimize_train_poses=True)))]
     # a third pose estimator from the pairwise-matching family (added 2026-12-28): MASt3R global alignment on
     # the training views (priors from estimate_vggt.py --model mast3r, see scripts/queue3_iccv.sh), the same
     # two cells as the DA3 check: its poses + its points, and COLMAP poses + the same MASt3R points
@@ -247,7 +264,7 @@ def build_parts(test: bool) -> dict[str, list[Job]]:
 
 ORDER = ["audit", "noise", "dtu", "conf", "recipe", "fsgs", "anysplat", "anysplat_white", "geometry", "corr", "seeds", "why", "matched",
          "seeds_dtu_matched", "seeds_dtu_fixed", "lambda360", "views48",
-         "mast3r"]
+         "mast3r", "seeds_dtu_mono", "seeds_views48", "colmaptrain"]
 
 
 class Driver:
@@ -366,6 +383,13 @@ class Driver:
             return
         est = sum(j.minutes() for j in jobs if not (j.out(a.work_root) / "results.json").exists()) / (a.gpus * per_gpu) / 60
         self.say(f"PART {part}: {len(jobs)} runs, about {est:.1f} h on {a.gpus} GPU(s) | {self.line()}")
+        if part == "colmaptrain":  # only scenes whose training views COLMAP registered in full have a prior
+            has = [j for j in jobs if (a.work_root / "priors" / j.dataset / j.scene / f"colmaptrain_{j.views}views.npz").exists()]
+            self.say(f"colmaptrain: {len(jobs) - len(has)} of {len(jobs)} runs have no full COLMAP-train reconstruction: not run")
+            jobs = has
+            if not jobs:
+                self.status[part] = "nothing to run (no full reconstruction)"
+                return
         if not self.smoke(part, jobs[0]):
             self.status[part] = "skipped (smoke test failed)"
             return

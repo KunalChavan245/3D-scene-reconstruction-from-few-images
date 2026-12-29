@@ -17,7 +17,8 @@ Our code computes all of these, and the honest recipe of \cref{sec:baselines} is
 \begin{enumerate*}[label=(\roman*)]
   \item \emph{COLMAP is the reference} for pose errors and test cameras, and is not exact at the $0.1°$ level, so we measure the cost under the standard evaluation geometry; with DTU's calibration as reference the trend is the same.
   \item \emph{Why VGGT's errors are cheap is only partly explained}: two explanations are rejected, and VGGT's cost stays below what its image-space error predicts (\cref{sec:why}).
-  \item \emph{Seeds}: the 48-view, MASt3R, DA3, FSGS, AnySplat, InstantSplat, perturbation and DTU-prior results and fixed-pose DTU Chamfer use one seed (three-seed spread $\le0.11$\dB; DTU $\le0.44$\dB).
+  \item \emph{Seeds}: the 48-view, MASt3R, DA3, FSGS, AnySplat, InstantSplat, perturbation and DTU-prior results use one seed (three-seed spread $\le0.11$\dB; DTU $\le0.44$\dB and $\le0.07$\,mm).
+  \iftrainonlycolmap\else\item \emph{No training-only COLMAP}: we did not run COLMAP on the training views alone, the obvious non-learned honest baseline; it often fails at 3 views but may be competitive at 24 or 48.\fi
   \item \emph{Geometry on DTU only}, and relative (floaters).
   \item \emph{The recipe} was tuned on one setting.
   \item \emph{Scope}: 3DGS and FSGS at 10k iterations, one feed-forward model; no training-pose refinement at 6/9 LLFF views.

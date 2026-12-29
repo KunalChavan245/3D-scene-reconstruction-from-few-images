@@ -51,8 +51,11 @@ The two exceptions, LLFF leaves and orchids, have a negative cost at every view 
 The opposite failure also occurs: on fern at 9 views VGGT's cameras are the most accurate on LLFF ($0.08°$, $0.49$\,px) and still cost $2.2$\dB, the largest LLFF cost (\cref{sec:failure}).
 Since the pose error stays the same, we read this as a resolution effect: with few views the reconstruction is blurry enough to hide a small pose error, and as more views sharpen it, the same error becomes the limit.
 \Cref{sec:why} tests this directly.
+\iftrainonlycolmap
+% Slot: training-views-only COLMAP control (paragraph + Tab. 1 row), from "Strengthen the paper for ICCV".
+\fi
 The trend does not depend on the estimator or the method (\cref{tab:robust} in the appendix): Depth Anything 3, whose poses are more accurate on Mip-NeRF 360 ($0.42°$ \vs $0.65°$ at 24 views), gives the same costs; MASt3R's cost grows from $-1.04$ to $0.17$\dB (LLFF 3 to 9 views) and from $0.48$ to $1.71$\dB (360, 12 to 24); and FSGS shows the same growth with views and an about three-fold larger cost without test-pose refinement.
-It also holds in geometry: on DTU, VGGT poses give a worse Chamfer distance by $0.24$, $0.34$ and $0.49$\,mm at 3, 6 and 9 views (\cref{tab:dtu}, seed 0).
+It also holds in geometry: on DTU, VGGT poses give a worse Chamfer distance by $0.25$, $0.33$ and $0.50$\,mm at 3, 6 and 9 views (\cref{tab:dtu}; three seeds, each seed within $0.03$\,mm of the mean).
 The one result that does not transfer is the sign at 3 LLFF views: with FSGS, COLMAP poses win by $0.64$\dB, so ``honest poses are free at 3 views'' is specific to our pipeline on LLFF; on DTU it holds for both methods.
 
 \subsection{Does test-pose refinement correct the camera?}
@@ -110,20 +113,20 @@ On the held-out half the cost of honest poses is \emph{larger} than with full-im
     \toprule
     & \multicolumn{3}{c}{PSNR (masked) $\uparrow$} & \multicolumn{3}{c}{Chamfer (mm) $\downarrow$} \\
     \cmidrule(lr){2-4}\cmidrule(l){5-7}
-    DTU, seed 0 & 3v & 6v & 9v & 3v & 6v & 9v \\
+    DTU & 3v & 6v & 9v & 3v & 6v & 9v \\
     \midrule
-    Reference poses, no prior & 19.74 & 21.96 & 25.62 & \textbf{3.45} & 3.11 & 2.88 \\
-    VGGT poses, no prior & \textbf{20.33} & 21.20 & 23.67 & 3.69 & 3.45 & 3.37 \\
+    Reference poses, no prior & 19.59 & 21.93 & 25.49 & 3.44 & 3.10 & 2.88 \\
+    VGGT poses, no prior & 20.22 & 21.19 & 23.65 & 3.69 & 3.43 & 3.38 \\
     Reference poses, mono prior & 22.39 & \textbf{25.50} & \textbf{28.71} & 3.98 & 3.61 & 3.20 \\
     VGGT poses, mono prior & \textbf{22.80} & 24.47 & 25.63 & 4.19 & 3.86 & 3.63 \\
     \midrule
     FSGS, reference / VGGT poses & 20.36 / 21.30 & -- & -- & 4.46 / 4.72 & -- & -- \\
-    VGGT, training poses refined & 20.66 & 22.25 & 26.15 & 3.67 & 3.52 & 3.50 \\
+    VGGT, training poses refined & 20.49 & 22.34 & 26.08 & 3.68 & 3.50 & 3.48 \\
     Honest recipe (\cref{sec:baselines}) & 22.94 & 23.69 & 26.24 & \textbf{3.10} & \textbf{2.98} & \textbf{2.62} \\
     AnySplat & 19.71 & 19.91 & 20.34 & 3.90 & 4.26 & 4.16 \\
     \bottomrule
   \end{tabular}}
-  \caption{\textbf{Image quality and geometry disagree on DTU.} PSNR inside the object masks, test poses refined; Chamfer distance over the 13 scans with table-plane files. Bold: best of the first four rows (PSNR) or of all rows (Chamfer). Three-seed means of the image metrics: \cref{tab:controls,tab:poseopt}.}
+  \caption{\textbf{Image quality and geometry disagree on DTU.} PSNR inside the object masks, test poses refined; Chamfer distance over the 13 scans with table-plane files. Bold: best of the first four rows (PSNR) or of all rows (Chamfer). No-prior and training-pose rows: three seeds (the Chamfer gap has the same sign in every seed); prior rows, FSGS, recipe and AnySplat: seed 0.}
   \label{tab:dtu}
 \end{table}
 
@@ -132,7 +135,7 @@ Each of the following choices, rarely stated in few-view papers, changes which o
   \item \emph{Test-pose refinement.} Without it, honest poses cost $0.60$\dB at 3 LLFF views instead of gaining $0.37$, and from 6 views up the cost is $2.2$ to $3.7$ times larger (\cref{tab:controls}).
   \item \emph{Initialisation.} With COLMAP's sparse SfM points, VGGT poses look $1.29$\dB better at 3 LLFF views ($15.89$ \vs $17.17$); the matched control attributes $0.91$\dB of this to VGGT's dense point cloud. At 24 Mip-NeRF 360 views the order reverses, because the SfM points are dense enough ($22.53$ \vs $22.15$), and against this best leaky setup the cost of honest poses is $2.20$ rather than $1.82$\dB.
   \item \emph{Full or held-out image.} Scored on the held-out half, the honest-pose advantage at 3 LLFF views disappears (\cref{sec:audit}).
-  \item \emph{Image metrics or geometry} (\cref{tab:dtu}). At 3 DTU views VGGT poses win in PSNR ($+0.59$\dB) but lose in Chamfer ($+0.24$\,mm). The monocular prior adds $2.0$ to $3.5$\dB of PSNR but makes Chamfer worse with both pose sources at every view count, by $0.26$ to $0.53$\,mm. FSGS scores higher than our 3DGS in PSNR but has worse geometry.
+  \item \emph{Image metrics or geometry} (\cref{tab:dtu}). At 3 DTU views VGGT poses win in PSNR ($+0.63$\dB) but lose in Chamfer ($+0.25$\,mm). The monocular prior adds $2.0$ to $3.5$\dB of PSNR but makes Chamfer worse with both pose sources at every view count, by $0.26$ to $0.53$\,mm. FSGS scores higher than our 3DGS in PSNR but has worse geometry.
 \end{enumerate*}
 Across the earlier tables, a script that varies one evaluation choice at a time finds 14 such flips among 46 comparisons (\texttt{docs/results/protocol\_flips.md} in the repository).
 Absolute DTU accuracy (5 to 7\,mm) is high because of floaters, so the geometry comparisons are relative.
@@ -151,22 +154,9 @@ The controlled perturbations confirm that the same error costs more with more vi
 Training-pose refinement recovers most of an injected error ($4.34\to1.73$\dB for $1°$ at 24 views).
 But VGGT's errors cost far less than random errors of their size: at 9 LLFF views its $0.23°$ error costs $0.84$\dB, less than a random $0.1°$ error ($1.19$\dB), and at 24 Mip-NeRF 360 views its $0.64°$ error costs less than a random $0.3°$ one ($1.86$ \vs $2.60$\dB).
 
-\emph{Agreement between cameras explains the focal part only.}
-A 2\% focal error shared by all cameras costs almost nothing ($0.10$ to $0.15$\dB on LLFF, against $1.68$ to $4.09$\dB when independent per camera).
-For rotation, correlated errors are no cheaper on LLFF ($2.62$ \vs $2.18$\dB at 6 views) and only 25 to 30\% cheaper on Mip-NeRF 360, and VGGT's errors relative to neighbouring cameras ($0.20°$ to $0.71°$ in rotation, $2.6°$ to $5.0°$ in translation direction) are as large as random errors that cost 1 to 3\dB.
-So inter-camera consistency does not explain why VGGT's rotation and translation errors are cheap.
-
-\emph{Pose--geometry consistency.} A remaining candidate is that VGGT's cameras and its point cloud come from one network and agree with each other, whereas the perturbation experiments move the cameras away from an initial cloud that stays aligned with the exact poses.
-We test this by unprojecting the initial cloud through the perturbed cameras, and in reverse by giving VGGT's poses a cloud that agrees with the exact cameras; predictions and rejection criteria were fixed before the runs.
-The main test rejects it: with the initial cloud unprojected through the perturbed cameras the cost is unchanged ($3.41\to3.32$\dB for a $0.3°$ rotation error and $3.19\to3.09$\dB for 3\% translation at 9 LLFF views; $2.63\to2.66$ and $4.87\to5.01$\dB at 24 Mip-NeRF 360 views; each paired with its own control, whose two clouds differ by at most $0.12$\dB), far above the half we had required.
-In the reverse case, VGGT's poses with a cloud that agrees with the exact cameras lose only $0.22$ and $0.18$\dB, between our thresholds for support and rejection.
-So two explanations are tested and rejected: agreement between cameras (except for a shared focal error) and agreement between poses and initial geometry.
-\emph{Image-space error (exploratory, post hoc).}
-After these results we tested one more predictor, with its criterion written down before any number was computed: the symmetric epipolar distance, in pixels, of COLMAP's feature tracks under the estimated cameras, which lets rotation, translation and focal errors cancel.
-Over the perturbed camera sets and VGGT's cameras, it ranks the PSNR cost far better than rotation in degrees (Spearman $\rho=0.63$ to $0.83$ \vs $0.05$ to $0.58$), best of the candidates in all five settings.
-On LLFF, VGGT's errors are small in the image ($0.6$\,px against $1.5$\,px for a random $0.3°$ rotation), so its rotation, translation and focal errors partly cancel.
-The criterion is met only in part: a fit on the perturbed sets still overestimates VGGT's cost in every setting ($1.61$ predicted \vs $0.87$\dB at 9 LLFF views), halves the error of the degree fit only at 24 Mip-NeRF 360 views, and on Mip-NeRF 360 VGGT's image-space error is as large as the random noise's although it costs less.
-So VGGT's low cost is only partly explained; what the experiments do show is that pose error in degrees is a poor predictor of reconstruction quality, and image-space error a much better one.
+Two explanations fixed in advance are rejected (\cref{sec:why_tests} in the appendix): agreement between cameras explains only a shared focal error, which is nearly free, and agreement between VGGT's poses and its initial point cloud leaves the cost of injected errors unchanged ($3.41\to3.32$\dB at 9 LLFF views).
+A post hoc predictor, the epipolar error of COLMAP's feature tracks in pixels, ranks the cost far better than rotation in degrees (Spearman $\rho=0.63$ to $0.83$ \vs $0.05$ to $0.58$) but still overestimates VGGT's cost.
+So VGGT's low cost is only partly explained; what the experiments do show is that pose error in degrees is a poor predictor of reconstruction quality.
 
 \subsection{Refining the training poses}
 \label{sec:poseopt}
@@ -197,7 +187,7 @@ So VGGT's low cost is only partly explained; what the experiments do show is tha
 Refining the training cameras jointly with the Gaussians, for both pose sources (\cref{tab:poseopt}), shrinks the cost of honest poses by about two thirds on Mip-NeRF 360 ($0.87\to0.29$, $1.78\to0.53$ and $3.07\to0.97$\dB at 12, 24 and 48 views), while VGGT's rotation error drops only from $0.77°$ to $0.69°$ at 12 views, $0.64°$ to $0.56°$ at 24 and $0.62°$ to $0.51°$ at 48: the cameras become consistent with the reconstruction, not with COLMAP.
 On LLFF at 3 views both pose sources gain the same $0.32$ to $0.40$\dB, so there it is a general improvement rather than a fix for pose errors.
 On DTU (three seeds) it gains $0.27$, $1.15$ and $2.43$\dB for VGGT poses but only $0.11$ to $0.27$\dB for the calibrated reference poses, so with both refined VGGT poses lead in PSNR at every view count and in every seed ($20.49$ \vs $19.82$, $22.34$ \vs $22.04$, $26.08$ \vs $25.76$), but only after test-pose refinement; without it the reference poses are ahead by $0.5$ to $2.6$\dB.
-They do not lead in geometry in any seed: Chamfer is $3.68$ \vs $3.48$, $3.50$ \vs $3.20$ and $3.48$ \vs $3.14$\,mm, and in seed 0 (the only seed with fixed-pose Chamfer) training-pose refinement makes Chamfer worse at 6 and 9 views for both pose sources (\eg $2.88\to3.13$\,mm for reference poses at 9 views), another case where image metrics and geometry disagree.
+They do not lead in geometry in any seed: Chamfer is $3.68$ \vs $3.48$, $3.50$ \vs $3.20$ and $3.48$ \vs $3.14$\,mm, and training-pose refinement makes Chamfer worse at 6 and 9 views for both pose sources (\eg $2.88\to3.14$\,mm for reference poses at 9 views), another case where image metrics and geometry disagree.
 
 With the monocular prior the gaps shrink in the same way ($-0.14\to-0.10$ at 3 LLFF views, $0.89\to0.29$ at 12 Mip-NeRF 360 views).
 Misregistered test cameras explain only about $0.1$\dB of the cost: tuning the test focal length with the pose closes $1.78\to1.67$\dB at 24 views (\cref{sec:misreg} in the appendix).
@@ -228,18 +218,6 @@ Misregistered test cameras explain only about $0.1$\dB of the cost: tuning the t
   \caption{\textbf{Honest baselines} (PSNR in dB, test poses refined, all scored by our evaluator). LLFF and Mip-NeRF 360 rows without the recipe come from the main grid (three seeds), except the leaky VGGT-init row, which is retrained in the same session as the recipe and agrees with the main grid within $0.11$\dB. Seed 0 for DTU, AnySplat, InstantSplat and the recipe, except the DTU no-prior rows and the recipe at LLFF 3v and 360 12v (three seeds). $^\dagger$\,The depth weight $\lambda$ was chosen on LLFF 3v test scores, so that setting is not held out. Bold: best honest result per column.}
   \label{tab:baselines}
 \end{table*}
-
-\subsection{Depth priors and confidence weighting}
-\label{sec:priors}
-
-
-
-Depth priors give small gains that shrink with the number of views (\cref{tab:priors} in the appendix): under VGGT poses the monocular prior adds $0.67$\dB at 3 LLFF views and $0.17$\dB at 24 Mip-NeRF 360 views.
-At the shared default weight $\lambda=0.05$ the monocular prior has the best PSNR everywhere; with the weight tuned (at 3 LLFF and 12 Mip-NeRF 360 views, \cref{tab:lambda}) the two are tied in PSNR ($18.18$ \vs $18.11$; $17.85$ \vs $17.78$) and VGGT depth is better in SSIM and LPIPS.
-On DTU the monocular prior's large PSNR gains come with worse geometry (\cref{sec:flips}).
-Per scene, priors almost never hurt under honest poses with the dense VGGT start, whereas under the usual COLMAP poses with sparse SfM points their largest gains and their only sizeable losses come from repairing or disturbing the sparse start (\cref{fig:scene_map} in the appendix).
-
-Weighting VGGT depth by VGGT's own confidence is below uniform weighting in every setting, because VGGT is most confident where other training views already constrain the scene; a test with inverted and shuffled weights supports this (\cref{sec:conf} in the appendix).
 
 \subsection{Honest baselines}
 \label{sec:baselines}
